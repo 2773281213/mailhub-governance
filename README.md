@@ -152,8 +152,9 @@ $env:MAILHUB_SECRET = "demo-secret-not-for-production-0123456789"
 
 登录后在「设置 → 数据备份与导出」可以：
 
-- **下载 SQLite 热备**：调用 `POST /api/backup/database`，用 SQLite 在线备份 API 生成一致快照。备份里的邮箱授权码/OAuth 令牌仍是服务端加密后的密文（`MAILHUB_SECRET` 不在库中），会话表与 OAuth 临时事务已清空；
-- **导出审计日志**：调用 `GET /api/audit/export?format=json|csv`，只导出动作元数据，邮箱地址会打码，CSV 已做公式注入防护。
+- **下载 SQLite 热备**：调用 `POST /api/backup/database`，用 SQLite 在线备份 API 生成一致快照。默认保留服务端加密后的邮箱凭据（`MAILHUB_SECRET` 不在库中），会话表与 OAuth 临时事务已清空；也可传 `include_credentials=false` 剔除全部凭据并紧缩数据页；
+- **导出审计日志**：调用 `GET /api/audit/export?format=json|csv`（或带加密口令的 `POST /api/audit/export`），只导出动作元数据，邮箱地址会打码，CSV 已做公式注入防护；
+- **可选口令加密与离线解密**：备份与导出均可在 `POST` 请求体里传入 `passphrase`（至少 8 位，服务端不保存、不入日志），生成带版本与 KDF 参数头的 `MHBAK1`（`PBKDF2-HMAC-SHA256` + `AES-256-GCM`）容器，离线恢复运行 `python scripts/decrypt_backup.py -i backup.sqlite3.enc -o restored.sqlite3`。
 
 备份文件与原数据库同等敏感，请放在受控位置，并与 `.env` 中的 `MAILHUB_SECRET` 成对保管；没有密钥的备份无法解密邮箱凭据。
 

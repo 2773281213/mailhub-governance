@@ -2280,18 +2280,22 @@ async function renderSettings() {
         </div>
       </details>
 
-      <details class="card set-sec" data-sec="data" ${secOpen("data")}>
+      <details class="card set-sec" data-sec="data" ${secOpen("data")} id="data-sec-root">
         <summary><h3>${ico("shield")} 数据备份与导出</h3><span class="sec-status">${esc(secStatus.data)}</span></summary>
-        <div class="sec-body">
+        <div class="sec-body" id="data-sec-body">
           <div class="provider-help">
-            SQLite 热备使用在线备份 API，WAL 模式下也能拿到一致快照。备份中含服务端加密后的邮箱凭据，但 <b>不含 MAILHUB_SECRET</b>；
-            会话与 OAuth 临时事务在备份中已清空。请像原数据库一样保管备份文件。审计导出会遮蔽邮箱地址，并去掉目标 id 与撤销载荷。
+            SQLite 热备使用在线备份 API，WAL 模式下也能拿到一致快照。默认保留服务端加密后的邮箱凭据（<b>不含 MAILHUB_SECRET</b>），也可勾选剔除全部凭据；
+            填写加密口令后将生成带版本头的 <code>MHBAK1</code>（AES-256-GCM）加密文件，可用 <code>python scripts/decrypt_backup.py -i 文件.enc</code> 离线解密。
           </div>
-          <div class="set-row"><div class="l">完整数据库热备<small>.sqlite3 文件，用于灾难恢复；恢复后需重新登录</small></div>
+          <div class="set-row"><div class="l">加密口令（可选）<small>至少 8 位；留空则按原格式不加密导出。口令仅本次使用，服务端不保存</small></div>
+            <input id="s-backup-pass" type="password" autocomplete="new-password" placeholder="留空则不加密（至少 8 位）"></div>
+          <div class="set-row"><div class="l">热备中剔除账户与推送凭据<small>开启后在备份副本内清空邮箱密码/OAuth/AI/推送密钥并紧缩数据页</small></div>
+            <label class="switch"><input type="checkbox" id="s-backup-strip-cred"></label></div>
+          <div class="set-row"><div class="l">完整数据库热备<small>.sqlite3（或 .sqlite3.enc）文件，恢复后需重新登录</small></div>
             <button class="btn sm" id="s-backup-db">下载热备</button></div>
-          <div class="set-row"><div class="l">审计日志（JSON）<small>机器可读，最多 5000 条/次；可按下方审计页筛选后重试</small></div>
+          <div class="set-row"><div class="l">审计日志（JSON）<small>机器可读，最多 5000 条/次；填写口令时走加密导出</small></div>
             <button class="btn sm" id="s-export-audit-json">导出 JSON</button></div>
-          <div class="set-row"><div class="l">审计日志（CSV）<small>Excel 可直接打开，已做公式注入防护</small></div>
+          <div class="set-row"><div class="l">审计日志（CSV）<small>Excel 可直接打开，已做公式注入防护；填写口令时走加密导出</small></div>
             <button class="btn sm" id="s-export-audit-csv">导出 CSV</button></div>
           <div id="s-data-result" class="faint" style="font-size:12px;text-align:right"></div>
         </div>
@@ -2315,7 +2319,7 @@ async function renderSettings() {
 
   // 监听除规则编辑器外的所有设置输入，提示有未保存修改
   const markDirty = ev => {
-    if (ev.target.closest("#rules-sec-body")) return;
+    if (ev.target.closest("#rules-sec-body") || ev.target.closest("#data-sec-body")) return;
     settingsDirty = true;
     $("#settings-save-bar")?.classList.add("dirty");
     $("#settings-dirty-hint")?.classList.remove("hidden");
@@ -2409,12 +2413,19 @@ async function renderSettings() {
     const el = $("#s-data-result");
     if (el) el.textContent = msg || "";
   };
-  const bindDownload = (id, path, opts, fallbackName, label) => {
+  const bindDownload = (id, buildReq, label) => {
     $(id)?.addEventListener("click", async ev => {
       const btn = ev.target;
+      const pass = $("#s-backup-pass")?.value || "";
+      if (pass && pass.length < 8) {
+        dataResult("加密口令至少需要 8 位字符");
+        toast("加密口令至少需要 8 位字符", true);
+        return;
+      }
       btn.disabled = true;
       dataResult(`${label}准备中…`);
       try {
+        const { path, opts, fallbackName } = buildReq(pass);
         const size = await downloadFile(path, opts, fallbackName);
         dataResult(`${label}已开始下载（${Math.max(1, Math.round(size / 1024))} KB）`);
         toast(`${label}已开始下载`);
@@ -2426,12 +2437,47 @@ async function renderSettings() {
       }
     });
   };
-  bindDownload("#s-backup-db", "/api/backup/database", { method: "POST" },
-    "mailhub-backup.sqlite3", "数据库热备");
-  bindDownload("#s-export-audit-json", "/api/audit/export?format=json&limit=5000", {},
-    "mailhub-audit.json", "审计日志 JSON");
-  bindDownload("#s-export-audit-csv", "/api/audit/export?format=csv&limit=5000", {},
-    "mailhub-audit.csv", "审计日志 CSV");
+  bindDownload("#s-backup-db", pass => {
+    const includeCred = !$("#s-backup-strip-cred")?.checked;
+    if (!pass && includeCred) {
+      return { path: "/api/backup/database", opts: { method: "POST" }, fallbackName: "mailhub-backup.sqlite3" };
+    }
+    return {
+      path: "/api/backup/database",
+      opts: {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passphrase: pass, include_credentials: includeCred }),
+      },
+      fallbackName: pass ? "mailhub-backup.sqlite3.enc" : "mailhub-backup.sqlite3",
+    };
+  }, "数据库热备");
+  bindDownload("#s-export-audit-json", pass => pass ? {
+    path: "/api/audit/export",
+    opts: {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ format: "json", limit: 5000, passphrase: pass }),
+    },
+    fallbackName: "mailhub-audit.json.enc",
+  } : {
+    path: "/api/audit/export?format=json&limit=5000",
+    opts: {},
+    fallbackName: "mailhub-audit.json",
+  }, "审计日志 JSON");
+  bindDownload("#s-export-audit-csv", pass => pass ? {
+    path: "/api/audit/export",
+    opts: {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ format: "csv", limit: 5000, passphrase: pass }),
+    },
+    fallbackName: "mailhub-audit.csv.enc",
+  } : {
+    path: "/api/audit/export?format=csv&limit=5000",
+    opts: {},
+    fallbackName: "mailhub-audit.csv",
+  }, "审计日志 CSV");
 
   $("#s-ntf-test").addEventListener("click", async ev => {
     ev.target.disabled = true;

@@ -1574,28 +1574,155 @@ async def export_audit(format: str = "json", limit: int = 1000, offset: int = 0,
     return Response(content=body, media_type=media_type, headers=headers)
 
 
-@app.post("/api/backup/database")
-async def backup_database():
-    """下载 SQLite 在线热备。
+class AuditExportBody(BaseModel):
+    format: str = "json"
+    limit: int = 1000
+    offset: int = 0
+    action: str = ""
+    allowed: int = -1
+    # 口令仅通过请求体传递，绝不写入 URL、日志或审计表
+    passphrase: str = ""
 
-    备份是完整数据库快照：邮箱凭据在库内本来就是 Fernet 密文，密钥
-    ``MAILHUB_SECRET`` 不在库中；会话表与 OAuth 临时事务表会被清空。
-    """
+
+@app.post("/api/audit/export")
+async def export_audit_post(body: AuditExportBody | None = None):
+    """支持口令加密的审计日志导出（口令仅走请求体，不进 URL 或审计记录）。"""
+    req = body or AuditExportBody()
+    fmt = (req.format or "json").strip().lower()
+    if fmt not in ("json", "csv"):
+        raise HTTPException(status_code=400, detail="导出格式必须是 json 或 csv")
+    raw_pass = req.passphrase or ""
+    if raw_pass:
+        try:
+            data_portability.validate_passphrase(raw_pass)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    cap = max(1, min(5000, int(req.limit or 1000)))
+    skip = max(0, int(req.offset or 0))
+    where, args = ["1=1"], []
+    if req.action:
+        where.append("action=?")
+        args.append(req.action.strip())
+    if req.allowed in (0, 1):
+        where.append("allowed=?")
+        args.append(req.allowed)
+    cond = " AND ".join(where)
+    conn = get_conn()
+    total = conn.execute(f"SELECT COUNT(*) c FROM audit_log WHERE {cond}", args).fetchone()["c"]
+    rows = conn.execute(
+        f"""SELECT id, ts, actor, action, tier, target_count, reason,
+                   allowed, reversible, undone
+            FROM audit_log WHERE {cond} ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?""",
+        args + [cap, skip],
+    ).fetchall()
+    items = data_portability.build_audit_export(rows)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    if fmt == "csv":
+        plain_bytes = data_portability.audit_export_csv(items)
+        base_name = f"mailhub-audit-{stamp}.csv"
+        media_type = "text/csv; charset=utf-8"
+    else:
+        plain_bytes = json.dumps({
+            "format": "json",
+            "exported_at": time.time(),
+            "total": total,
+            "returned": len(items),
+            "truncated": skip + len(items) < total,
+            "items": items,
+        }, ensure_ascii=False, indent=2).encode("utf-8")
+        base_name = f"mailhub-audit-{stamp}.json"
+        media_type = "application/json; charset=utf-8"
+    if raw_pass:
+        out_bytes = await asyncio.to_thread(
+            data_portability.encrypt_container,
+            plain_bytes,
+            raw_pass,
+            fmt=fmt,
+            filename=base_name,
+        )
+        out_name = base_name + ".enc"
+        media_type = "application/octet-stream"
+        enc_tag = "，已口令加密"
+    else:
+        out_bytes = plain_bytes
+        out_name = base_name
+        enc_tag = ""
+    headers = {
+        "Cache-Control": "no-store",
+        "Content-Disposition": f'attachment; filename="{out_name}"',
+    }
+    audit("export_audit", actor="user", tier="A",
+          reason=f"导出脱敏审计日志（{fmt.upper()}，{len(items)} 条{enc_tag}）")
+    return Response(content=out_bytes, media_type=media_type, headers=headers)
+
+
+class BackupDatabaseBody(BaseModel):
+    # 口令仅通过 POST JSON 请求体传递，服务端不保存、不记录
+    passphrase: str = ""
+    include_credentials: bool = True
+
+
+@app.post("/api/backup/database")
+async def backup_database(body: BackupDatabaseBody | None = None):
+    """下载 SQLite 在线热备（兼容无请求体未加密热备；可选口令加密与剔除凭据）。"""
+    req = body or BackupDatabaseBody()
+    raw_pass = req.passphrase or ""
+    if raw_pass:
+        try:
+            data_portability.validate_passphrase(raw_pass)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    include_cred = bool(req.include_credentials)
     tmpdir = tempfile.mkdtemp(prefix="mailhub-backup-")
-    filename = f"mailhub-backup-{time.strftime('%Y%m%d-%H%M%S')}.sqlite3"
-    path = os.path.join(tmpdir, filename)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    sqlite_name = f"mailhub-backup-{stamp}.sqlite3"
+    sqlite_path = os.path.join(tmpdir, sqlite_name)
     try:
-        info = await asyncio.to_thread(data_portability.create_sqlite_backup, path)
+        info = await asyncio.to_thread(
+            data_portability.create_sqlite_backup,
+            sqlite_path,
+            include_credentials=include_cred,
+        )
+        if raw_pass:
+            enc_name = sqlite_name + ".enc"
+            enc_path = os.path.join(tmpdir, enc_name)
+            enc_bytes = await asyncio.to_thread(
+                data_portability.encrypt_file,
+                sqlite_path,
+                enc_path,
+                raw_pass,
+                fmt="sqlite3",
+                filename=sqlite_name,
+                include_credentials=include_cred,
+            )
+            try:
+                os.remove(sqlite_path)
+            except OSError:
+                pass
+            serve_path = enc_path
+            serve_name = enc_name
+            media_type = "application/octet-stream"
+            size_bytes = enc_bytes
+        else:
+            serve_path = sqlite_path
+            serve_name = sqlite_name
+            media_type = "application/vnd.sqlite3"
+            size_bytes = int(info.get("bytes") or 0)
     except Exception:
         shutil.rmtree(tmpdir, ignore_errors=True)
         logging.getLogger("mailhub").exception("数据库备份失败")
         raise HTTPException(status_code=500, detail="数据库备份失败，请查看服务器日志")
+    notes = [f"{size_bytes} 字节"]
+    if not include_cred:
+        notes.append("已剔除凭据")
+    if raw_pass:
+        notes.append("已口令加密")
     audit("backup_database", actor="user", tier="A",
-          reason=f"下载 SQLite 热备（{int(info.get('bytes') or 0)} 字节）")
+          reason=f"下载 SQLite 热备（{'，'.join(notes)}）")
     return FileResponse(
-        path,
-        filename=filename,
-        media_type="application/vnd.sqlite3",
+        serve_path,
+        filename=serve_name,
+        media_type=media_type,
         headers={"Cache-Control": "no-store"},
         background=BackgroundTask(shutil.rmtree, tmpdir, True),
     )
