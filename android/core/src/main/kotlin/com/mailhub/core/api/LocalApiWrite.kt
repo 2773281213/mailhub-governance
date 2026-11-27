@@ -77,6 +77,15 @@ private val IDS_FIELDS: List<BodyField> = listOf(
     BodyField("ids", BodyType.INT_LIST, required = true),
 )
 
+/** `/api/messages/batch-category` 的请求体字段，对应 `BatchCategoryBody`。 */
+private val BATCH_CATEGORY_FIELDS: List<BodyField> = listOf(
+    BodyField("ids", BodyType.INT_LIST, required = true),
+    BodyField("category", BodyType.STRING, required = true),
+)
+
+private const val BATCH_CATEGORY_SKIP_REASON =
+    "中高风险或「可疑」邮件需逐封确认并勾选「清除风险标记」，批量改分类已自动跳过"
+
 /** `/api/messages/{msg_id}/category` 的请求体字段，对应 `CategoryUpdateBody`。 */
 private val CATEGORY_UPDATE_FIELDS: List<BodyField> = listOf(
     BodyField("category", BodyType.STRING, required = true),
@@ -639,6 +648,155 @@ internal fun LocalApi.batchMessagesRoute(call: Call): JsonElement {
             "count" to allowedIds.size,
             "blocked" to blocked,
             "errors" to errors,
+            "audit_id" to auditId,
+            "reversible" to (undoPayload != null),
+        ),
+    )
+}
+
+/**
+ * 对应 `batch_category`：批量人工修正分类，自动跳过中高风险与「可疑」邮件，可审计、可撤销。
+ */
+internal fun LocalApi.batchCategoryRoute(call: Call): JsonElement {
+    val body = parseBody(call.json(), BATCH_CATEGORY_FIELDS)
+    val category = body.str("category")
+    if (category !in Rules.CATEGORIES) {
+        throw ApiException(400, "非法分类")
+    }
+    val rawIds = body.longList("ids")
+    if (rawIds.size > MessageOps.SQL_CHUNK) {
+        throw ApiException(400, "单次批量改分类最多 ${MessageOps.SQL_CHUNK} 封，请分批提交")
+    }
+    if (rawIds.isEmpty()) {
+        return jsonOf(
+            linkedMapOf<String, Any?>(
+                "ok" to true,
+                "count" to 0L,
+                "skipped" to 0L,
+                "skipped_reason" to "",
+                "category" to category,
+            ),
+        )
+    }
+    val nowTs = clock.now()
+    val ministry = Governance.ministryForCategory(category)
+    val imp = Governance.defaultImportance(category)
+    val reason = "用户批量修正分类为「$category」"
+    val updatedIds = ArrayList<Long>()
+    val skippedIds = ArrayList<Long>()
+    val prevItems = ArrayList<Map<String, Any?>>()
+
+    db.transaction {
+        for (chunk in MessageOps.chunkIds(rawIds)) {
+            val ph = chunk.joinToString(",") { "?" }
+            val rows = db.query(
+                """SELECT id, category, importance, confidence, needs_review,
+                          governance_source, governance_reason, governance_version,
+                          governance_ministry, governance_action, governance_ts,
+                          risk_level, risk_reasons, template_key,
+                          bill_tier, bill_facets, bill_tier_locked
+                   FROM messages WHERE deleted_ts=0 AND id IN ($ph)""",
+                *chunk.toTypedArray(),
+            )
+            val eligibleRows = ArrayList<com.mailhub.core.db.Row>()
+            for (r in rows) {
+                val rId = r.long("id") ?: continue
+                val rRisk = r.str("risk_level") ?: ""
+                val rCat = r.str("category") ?: ""
+                if (category != "可疑" && (rRisk in PROTECTED_RISK_LEVELS || rCat == "可疑")) {
+                    skippedIds += rId
+                } else {
+                    eligibleRows += r
+                }
+            }
+            val found = eligibleRows.mapNotNull { it.long("id") }
+            if (found.isEmpty()) {
+                continue
+            }
+            for (r in eligibleRows) {
+                val rId = r.long("id") ?: continue
+                prevItems += linkedMapOf<String, Any?>(
+                    "id" to rId,
+                    "category" to (r.str("category") ?: ""),
+                    "importance" to (r.long("importance") ?: 0L),
+                    "confidence" to (r.double("confidence") ?: 0.0),
+                    "needs_review" to (r.long("needs_review") ?: 0L),
+                    "governance_source" to (r.str("governance_source") ?: ""),
+                    "governance_reason" to (r.str("governance_reason") ?: ""),
+                    "governance_version" to (r.str("governance_version") ?: ""),
+                    "governance_ministry" to (r.str("governance_ministry") ?: ""),
+                    "governance_action" to (r.str("governance_action") ?: ""),
+                    "governance_ts" to (r.double("governance_ts") ?: 0.0),
+                    "risk_level" to (r.str("risk_level") ?: "").ifEmpty { "none" },
+                    "risk_reasons" to (r.str("risk_reasons") ?: ""),
+                    "template_key" to (r.str("template_key") ?: ""),
+                    "bill_tier" to (r.str("bill_tier") ?: ""),
+                    "bill_facets" to (r.str("bill_facets") ?: "").ifEmpty { "{}" },
+                    "bill_tier_locked" to (r.long("bill_tier_locked") ?: 0L),
+                )
+            }
+            val fph = found.joinToString(",") { "?" }
+            val args = ArrayList<Any?>(9 + found.size).apply {
+                add(category)
+                add(imp)
+                add(Governance.VERSION)
+                add(ministry)
+                add(reason)
+                add(nowTs)
+                add(category)
+                add(category)
+                add(category)
+                addAll(found)
+            }
+            db.execute(
+                """UPDATE messages
+                   SET category=?, importance=?, confidence=1.0, needs_review=0,
+                       governance_version=?, governance_ministry=?, governance_action='label_only',
+                       governance_source='user', governance_reason=?, governance_ts=?,
+                       bill_tier=CASE WHEN ?='账单'
+                           THEN (CASE WHEN category='账单' THEN bill_tier ELSE '' END)
+                           ELSE '' END,
+                       bill_tier_locked=CASE WHEN ?='账单'
+                           THEN (CASE WHEN category='账单' THEN bill_tier_locked ELSE 0 END)
+                           ELSE 0 END,
+                       bill_facets=CASE WHEN ?='账单'
+                           THEN (CASE WHEN category='账单' THEN bill_facets ELSE '{}' END)
+                           ELSE '{}' END
+                   WHERE id IN ($fph)""",
+                *args.toTypedArray(),
+            )
+            updatedIds += found
+        }
+    }
+    if (category == "账单" && updatedIds.isNotEmpty()) {
+        governance.retierBills(onlyMissing = true)
+    }
+    val skipped = skippedIds.size.toLong()
+    val skippedReason = if (skipped > 0L) BATCH_CATEGORY_SKIP_REASON else ""
+    val auditReason = reason + (if (skipped > 0L) "（跳过 $skipped 封中高风险或可疑邮件）" else "")
+    val auditTargets = if (updatedIds.isNotEmpty()) updatedIds else skippedIds
+    val undoPayload = if (prevItems.isNotEmpty()) {
+        linkedMapOf<String, Any?>("items" to prevItems)
+    } else {
+        null
+    }
+    val auditId = db.audit(
+        "batch_category",
+        actor = "user",
+        tier = "A",
+        targetIds = auditTargets,
+        reason = auditReason,
+        allowed = updatedIds.isNotEmpty(),
+        reversible = undoPayload != null,
+        undoPayload = undoPayload,
+    )
+    return jsonOf(
+        linkedMapOf<String, Any?>(
+            "ok" to true,
+            "count" to updatedIds.size.toLong(),
+            "skipped" to skipped,
+            "skipped_reason" to skippedReason,
+            "category" to category,
             "audit_id" to auditId,
             "reversible" to (undoPayload != null),
         ),

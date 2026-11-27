@@ -143,6 +143,23 @@ val DefaultEditableCategories: List<String> = listOf(
     "验证码", "重要", "账单", "安全", "可疑", "订阅", "通知", "其他",
 )
 
+@Serializable
+data class BatchCategoryRequest(
+    val ids: List<Long>,
+    val category: String,
+)
+
+@Serializable
+data class BatchCategoryResult(
+    val ok: Boolean = false,
+    val count: Int = 0,
+    val skipped: Int = 0,
+    @SerialName("skipped_reason") val skippedReason: String = "",
+    val category: String = "",
+    @SerialName("audit_id") val auditId: Long? = null,
+    val reversible: Boolean = false,
+)
+
 /** 单封邮件人工分类纠偏请求（`POST /api/messages/{id}/category`）；客户端不暴露顺手建规则参数。 */
 @Serializable
 data class CategoryUpdateRequest(

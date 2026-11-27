@@ -414,30 +414,63 @@ private const val InboxTitle = "收件"
 /** 刷新入口的文字。 */
 private const val RefreshText = "刷新 →"
 
-/** 多选模式下的底部操作栏：已读、未读、删除、取消，各占 3 栏。 */
+/** 多选模式下的底部操作栏：已读、未读、改类（可展开基础分类面板）、删除、取消。 */
 @Composable
 private fun SelectActionBar(state: InboxUiState, onEvent: (InboxEvent) -> Unit) {
+    val colors = LocalSwissColors.current
     val enabled = !state.busy && state.selectedCount > 0
     Column(modifier = Modifier.fillMaxWidth()) {
-        HairlineRule()
+        if (state.pickingBatchCategory) {
+            HairlineRule(color = colors.foreground)
+            Spacer(modifier = Modifier.height(SwissSpace.Xs))
+            GridRow {
+                SText(
+                    text = "批量改分类 · 已选 ${state.selectedCount} 封（自动跳过风险与可疑邮件）",
+                    style = SwissType.caption(),
+                    modifier = Modifier.cols(1, 12),
+                    color = colors.foreground,
+                    maxLines = 1,
+                )
+            }
+            state.editableCategories.chunked(ChipsPerRow).forEach { row ->
+                GridRow {
+                    row.forEachIndexed { column, category ->
+                        FilterOption(
+                            text = category,
+                            selected = false,
+                            onClick = { onEvent(InboxEvent.ApplyBatchCategory(category)) },
+                            modifier = Modifier.cols(1 + column * 4, 4),
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(SwissSpace.Xs))
+        }
+        HairlineRule(color = colors.foreground)
         GridRow(modifier = Modifier.height(SwissSpace.Xl)) {
             SwissTextButton(
                 text = "已读",
                 enabled = enabled,
                 onClick = { onEvent(InboxEvent.SetRead(true)) },
-                modifier = Modifier.cols(1, 3),
+                modifier = Modifier.cols(1, 2),
             )
             SwissTextButton(
                 text = "未读",
                 enabled = enabled,
                 onClick = { onEvent(InboxEvent.SetRead(false)) },
-                modifier = Modifier.cols(4, 3),
+                modifier = Modifier.cols(3, 2),
+            )
+            SwissTextButton(
+                text = if (state.pickingBatchCategory) "收起" else "改类",
+                enabled = enabled,
+                onClick = { onEvent(InboxEvent.ToggleBatchCategory) },
+                modifier = Modifier.cols(5, 3),
             )
             SwissTextButton(
                 text = "删除",
                 enabled = enabled,
                 onClick = { onEvent(InboxEvent.RequestDelete) },
-                modifier = Modifier.cols(7, 3),
+                modifier = Modifier.cols(8, 2),
             )
             SwissTextButton(
                 text = "取消",

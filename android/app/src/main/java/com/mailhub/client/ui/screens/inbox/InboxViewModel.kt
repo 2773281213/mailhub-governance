@@ -3,8 +3,10 @@ package com.mailhub.client.ui.screens.inbox
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.mailhub.client.data.model.BatchCategoryRequest
 import com.mailhub.client.data.model.BatchRequest
 import com.mailhub.client.data.model.BatchResult
+import com.mailhub.client.data.model.DefaultEditableCategories
 import com.mailhub.client.data.model.MessagePage
 import com.mailhub.client.data.repo.MailRepository
 import kotlinx.coroutines.Job
@@ -74,8 +76,20 @@ class InboxViewModel(
             is InboxEvent.ToggleSelected -> toggleSelected(event.id)
             InboxEvent.CancelSelect -> cancelSelect()
             is InboxEvent.SetRead -> setRead(event.read)
+            InboxEvent.ToggleBatchCategory -> _state.update {
+                if (it.selected.isEmpty() || it.busy) {
+                    it
+                } else {
+                    it.copy(pickingBatchCategory = !it.pickingBatchCategory, notice = null)
+                }
+            }
+            is InboxEvent.ApplyBatchCategory -> applyBatchCategory(event.category)
             InboxEvent.RequestDelete -> _state.update {
-                if (it.selected.isEmpty()) it else it.copy(confirmingDelete = true)
+                if (it.selected.isEmpty()) {
+                    it
+                } else {
+                    it.copy(confirmingDelete = true, pickingBatchCategory = false)
+                }
             }
 
             InboxEvent.ConfirmDelete -> deleteSelected()
@@ -91,7 +105,12 @@ class InboxViewModel(
         if (_state.value.categories.isEmpty()) {
             viewModelScope.launch {
                 gateway.meta().onSuccess { meta ->
-                    _state.update { it.copy(categories = meta.displayCategories) }
+                    _state.update {
+                        it.copy(
+                            categories = meta.displayCategories,
+                            editableCategories = meta.categories.ifEmpty { DefaultEditableCategories },
+                        )
+                    }
                 }
             }
         }
@@ -133,6 +152,7 @@ class InboxViewModel(
                 items = emptyList(),
                 endReached = false,
                 selectMode = false,
+                pickingBatchCategory = false,
                 selected = emptySet(),
             )
         }
@@ -199,12 +219,23 @@ class InboxViewModel(
         _state.update { state ->
             if (!state.selectMode) return@update state
             val selected = if (id in state.selected) state.selected - id else state.selected + id
-            state.copy(selected = selected, selectMode = selected.isNotEmpty())
+            state.copy(
+                selected = selected,
+                selectMode = selected.isNotEmpty(),
+                pickingBatchCategory = state.pickingBatchCategory && selected.isNotEmpty(),
+            )
         }
     }
 
     private fun cancelSelect() {
-        _state.update { it.copy(selectMode = false, selected = emptySet(), confirmingDelete = false) }
+        _state.update {
+            it.copy(
+                selectMode = false,
+                pickingBatchCategory = false,
+                selected = emptySet(),
+                confirmingDelete = false,
+            )
+        }
     }
 
     /** 批量已读 / 未读：成功后就地改本地状态，退出多选。 */
@@ -223,6 +254,7 @@ class InboxViewModel(
                         state.copy(
                             busy = false,
                             selectMode = false,
+                            pickingBatchCategory = false,
                             selected = emptySet(),
                             items = state.items.map { item ->
                                 if (item.id in done) item.copy(unread = if (read) 0 else 1) else item
@@ -266,12 +298,73 @@ class InboxViewModel(
             state.copy(
                 busy = false,
                 selectMode = false,
+                pickingBatchCategory = false,
                 selected = emptySet(),
                 items = state.items.filterNot { it.id in removed },
                 notice = if (blocked.isEmpty()) {
                     null
                 } else {
                     "${blocked.size} 封受保护邮件未删除，可在详情页逐封处理"
+                },
+            )
+        }
+    }
+
+    private fun applyBatchCategory(targetCategory: String) {
+        val current = _state.value
+        val target = targetCategory.trim()
+        val ids = current.selected.toList()
+        if (target.isEmpty() || ids.isEmpty() || current.busy) return
+        _state.update { it.copy(busy = true, pickingBatchCategory = false, notice = null) }
+        viewModelScope.launch {
+            gateway.batchCategory(BatchCategoryRequest(ids = ids, category = target)).fold(
+                onSuccess = { result ->
+                    val selectedSet = ids.toSet()
+                    _state.update { state ->
+                        val filterCat = state.filters.category
+                        val updatedItems = ArrayList<com.mailhub.client.data.model.MessageSummary>(state.items.size)
+                        for (item in state.items) {
+                            if (item.id !in selectedSet) {
+                                updatedItems += item
+                                continue
+                            }
+                            val skippedByGuard = target != "可疑" &&
+                                (item.isRisky || item.category == "可疑")
+                            if (skippedByGuard) {
+                                updatedItems += item
+                                continue
+                            }
+                            val nextDisplay = when {
+                                target != "账单" -> target
+                                item.category == "账单" && item.displayCategory.isNotBlank() -> item.displayCategory
+                                else -> "重要账单"
+                            }
+                            val nextTier = if (target == "账单") item.billTier else ""
+                            val matchesFilter = filterCat.isEmpty() ||
+                                filterCat == nextDisplay ||
+                                filterCat == target
+                            if (matchesFilter) {
+                                updatedItems += item.copy(
+                                    category = target,
+                                    billTier = nextTier,
+                                    displayCategory = nextDisplay,
+                                )
+                            }
+                        }
+                        state.copy(
+                            busy = false,
+                            selectMode = false,
+                            pickingBatchCategory = false,
+                            selected = emptySet(),
+                            items = updatedItems,
+                            notice = batchCategoryNotice(result, target),
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _state.update {
+                        it.copy(busy = false, notice = inboxErrorText(error))
+                    }
                 },
             )
         }

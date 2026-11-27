@@ -1,6 +1,8 @@
 package com.mailhub.client.data.net
 
 import com.mailhub.client.data.model.Account
+import com.mailhub.client.data.model.BatchCategoryRequest
+import com.mailhub.client.data.model.BatchCategoryResult
 import com.mailhub.client.data.model.BatchRequest
 import com.mailhub.client.data.model.BatchResult
 import com.mailhub.client.data.model.CategoryUpdateRequest
@@ -80,6 +82,9 @@ interface MailHubApi {
 
     @POST("api/messages/batch")
     suspend fun batch(@Body body: BatchRequest): BatchResult
+
+    @POST("api/messages/batch-category")
+    suspend fun batchCategory(@Body body: BatchCategoryRequest): BatchCategoryResult
 
     @GET("api/otp")
     suspend fun otp(@Query("limit") limit: Int? = null): List<OtpItem>

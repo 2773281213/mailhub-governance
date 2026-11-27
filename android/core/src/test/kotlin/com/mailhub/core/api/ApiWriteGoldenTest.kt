@@ -279,14 +279,18 @@ class ApiWriteGoldenTest {
         return runCatching { Json.parseToJsonElement(text) }.getOrNull()
     }
 
-    /** `undo_payload.bill_facets` 源自 SQLite JSON 文本列，解析成对象后再比结构（规则 5）。 */
+    /** `undo_payload`（及 `items[*]`）里的 `bill_facets` 源自 SQLite JSON 文本列，解析成对象后再比结构。 */
     private fun normalizeUndoPayload(payload: JsonElement?): JsonElement? {
         if (payload !is JsonObject) return payload
-        val rawFacets = payload["bill_facets"] as? JsonPrimitive ?: return payload
-        if (!rawFacets.isString) return payload
-        val parsed = parseOptionalJson(rawFacets.content.ifEmpty { "{}" }) ?: return payload
         val copy = LinkedHashMap<String, JsonElement>(payload)
-        copy["bill_facets"] = parsed
+        val rawFacets = payload["bill_facets"] as? JsonPrimitive
+        if (rawFacets != null && rawFacets.isString) {
+            parseOptionalJson(rawFacets.content.ifEmpty { "{}" })?.let { copy["bill_facets"] = it }
+        }
+        val rawItems = payload["items"] as? JsonArray
+        if (rawItems != null) {
+            copy["items"] = JsonArray(rawItems.map { normalizeUndoPayload(it) ?: it })
+        }
         return JsonObject(copy)
     }
 

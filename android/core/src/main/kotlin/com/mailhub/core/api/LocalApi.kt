@@ -236,6 +236,7 @@ class LocalApi(
         post("/api/accounts/{acc_id}/test", ::testAccountRoute),
         post("/api/sync-all", ::syncAllRoute),
         post("/api/messages/batch", ::batchMessagesRoute),
+        post("/api/messages/batch-category", ::batchCategoryRoute),
         post("/api/messages/{msg_id}/category", ::updateMessageCategoryRoute),
         post("/api/trash/restore", ::restoreTrashRoute),
         post("/api/audit/{audit_id}/undo", ::undoActionRoute),

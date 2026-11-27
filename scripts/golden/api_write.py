@@ -475,6 +475,24 @@ CATEGORY_REQUESTS = [
     ("undo_enter_bill", "POST", "/api/audit/${enter_bill_audit}/undo", None, {}, {}),
     ("category_enter_bill_final", "POST", "/api/messages/9/category",
      {"category": "账单"}, {}, {}),
+    ("batch_category_invalid", "POST", "/api/messages/batch-category",
+     {"ids": [1], "category": "未知分类"}, {}, {}),
+    ("batch_category_too_many", "POST", "/api/messages/batch-category",
+     {"ids": list(range(1, 502)), "category": "重要"}, {}, {}),
+    ("batch_category_empty", "POST", "/api/messages/batch-category",
+     {"ids": [], "category": "通知"}, {}, {}),
+    ("category_mark_8_suspicious", "POST", "/api/messages/8/category",
+     {"category": "可疑"}, {}, {}),
+    ("batch_category_all_skipped", "POST", "/api/messages/batch-category",
+     {"ids": [8], "category": "通知"}, {}, {}),
+    ("batch_category_mixed_skip_and_deleted", "POST", "/api/messages/batch-category",
+     {"ids": [1, 4, 7, 8], "category": "订阅"}, {}, {"batch_cat_audit": "audit_id"}),
+    ("undo_batch_category", "POST", "/api/audit/${batch_cat_audit}/undo", None, {}, {}),
+    ("batch_category_enter_bill", "POST", "/api/messages/batch-category",
+     {"ids": [1, 4], "category": "账单"}, {}, {"batch_bill_audit": "audit_id"}),
+    ("undo_batch_category_bill", "POST", "/api/audit/${batch_bill_audit}/undo", None, {}, {}),
+    ("batch_category_final", "POST", "/api/messages/batch-category",
+     {"ids": [1, 4, 8], "category": "重要"}, {}, {}),
 ]
 
 
@@ -592,8 +610,13 @@ def _export_db() -> dict:
                       allowed, reversible, undone, undo_payload
                FROM audit_log ORDER BY id""").fetchall():
         parsed_undo = json.loads(row["undo_payload"]) if row["undo_payload"] else None
-        if isinstance(parsed_undo, dict) and isinstance(parsed_undo.get("bill_facets"), str):
-            parsed_undo["bill_facets"] = json.loads(parsed_undo["bill_facets"] or "{}")
+        if isinstance(parsed_undo, dict):
+            if isinstance(parsed_undo.get("bill_facets"), str):
+                parsed_undo["bill_facets"] = json.loads(parsed_undo["bill_facets"] or "{}")
+            if isinstance(parsed_undo.get("items"), list):
+                for it in parsed_undo["items"]:
+                    if isinstance(it, dict) and isinstance(it.get("bill_facets"), str):
+                        it["bill_facets"] = json.loads(it["bill_facets"] or "{}")
         audit.append({
             "id": row["id"], "ts": row["ts"], "actor": row["actor"],
             "action": row["action"], "tier": row["tier"],

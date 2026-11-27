@@ -1,8 +1,11 @@
 package com.mailhub.client.ui.screens.inbox
 
 import com.mailhub.client.data.model.Account
+import com.mailhub.client.data.model.BatchCategoryRequest
+import com.mailhub.client.data.model.BatchCategoryResult
 import com.mailhub.client.data.model.BatchRequest
 import com.mailhub.client.data.model.BatchResult
+import com.mailhub.client.data.net.ApiError
 import com.mailhub.client.data.model.BlockedItem
 import com.mailhub.client.data.model.Cursor
 import com.mailhub.client.data.model.MessagePage
@@ -53,10 +56,23 @@ class InboxViewModelTest {
 
         val requests = mutableListOf<Pair<InboxFilters, String?>>()
         val batches = mutableListOf<BatchRequest>()
+        val batchCategories = mutableListOf<BatchCategoryRequest>()
 
         /** 批量接口的返回；默认认为全部成功。 */
         var batchResult: (BatchRequest) -> Result<BatchResult> = { request ->
             Result.success(BatchResult(ok = true, count = request.ids.size))
+        }
+
+        var batchCategoryResult: (BatchCategoryRequest) -> Result<BatchCategoryResult> = { request ->
+            Result.success(
+                BatchCategoryResult(
+                    ok = true,
+                    count = request.ids.size,
+                    skipped = 0,
+                    category = request.category,
+                    reversible = true,
+                ),
+            )
         }
 
         override suspend fun messages(filters: InboxFilters, cursor: String?): Result<MessagePage> {
@@ -73,6 +89,11 @@ class InboxViewModelTest {
         override suspend fun batch(request: BatchRequest): Result<BatchResult> {
             batches += request
             return batchResult(request)
+        }
+
+        override suspend fun batchCategory(request: BatchCategoryRequest): Result<BatchCategoryResult> {
+            batchCategories += request
+            return batchCategoryResult(request)
         }
 
         /** 记录到的游标序列。 */
@@ -281,5 +302,72 @@ class InboxViewModelTest {
         assertEquals("read", request.action)
         assertEquals(0, viewModel.state.value.items.first { it.id == 1L }.unread)
         assertFalse(viewModel.state.value.selectMode)
+    }
+
+    @Test
+    fun batchCategorySkipsRiskyAndSuspiciousMailsAndShowsSkippedReason() = runTest(dispatcher) {
+        val page = MessagePage(
+            items = listOf(
+                inboxSummary(id = 1, category = "可疑", riskLevel = "high"),
+                inboxSummary(id = 2, category = "通知", riskLevel = "none"),
+                inboxSummary(id = 3, category = "订阅", riskLevel = "none"),
+            ),
+            nextCursor = null,
+        )
+        val gateway = FakeInboxGateway { _, _ -> Result.success(page) }.apply {
+            batchCategoryResult = { req ->
+                Result.success(
+                    BatchCategoryResult(
+                        ok = true,
+                        count = 2,
+                        skipped = 1,
+                        skippedReason = "中高风险或「可疑」邮件需逐封确认并勾选「清除风险标记」，批量改分类已自动跳过",
+                        category = req.category,
+                        auditId = 77L,
+                        reversible = true,
+                    ),
+                )
+            }
+        }
+        val viewModel = InboxViewModel(gateway)
+        viewModel.onEnter()
+        advanceUntilIdle()
+
+        viewModel.onEvent(InboxEvent.LongPress(1))
+        viewModel.onEvent(InboxEvent.ToggleSelected(2))
+        viewModel.onEvent(InboxEvent.ToggleSelected(3))
+        viewModel.onEvent(InboxEvent.ToggleBatchCategory)
+        assertTrue(viewModel.state.value.pickingBatchCategory)
+
+        viewModel.onEvent(InboxEvent.ApplyBatchCategory("重要"))
+        advanceUntilIdle()
+
+        val req = gateway.batchCategories.single()
+        assertEquals(listOf(1L, 2L, 3L), req.ids.sorted())
+        assertEquals("重要", req.category)
+        val byId = viewModel.state.value.items.associateBy { it.id }
+        assertEquals("可疑", byId.getValue(1L).category)
+        assertEquals("重要", byId.getValue(2L).category)
+        assertEquals("重要", byId.getValue(3L).category)
+        assertFalse(viewModel.state.value.selectMode)
+        assertFalse(viewModel.state.value.pickingBatchCategory)
+        val notice = viewModel.state.value.notice.orEmpty()
+        assertTrue("提示里应包含成功数和跳过数：$notice", notice.contains("已将 2 封改为「重要」") && notice.contains("跳过 1 封"))
+    }
+
+    @Test
+    fun batchCategory404OnOldServerShowsFriendlyUpgradeMessage() = runTest(dispatcher) {
+        val gateway = FakeInboxGateway { _, _ -> onePage(1, 2) }.apply {
+            batchCategoryResult = { Result.failure(ApiError.Server(404, "Not Found")) }
+        }
+        val viewModel = InboxViewModel(gateway)
+        viewModel.onEnter()
+        advanceUntilIdle()
+
+        viewModel.onEvent(InboxEvent.LongPress(1))
+        viewModel.onEvent(InboxEvent.ApplyBatchCategory("重要"))
+        advanceUntilIdle()
+
+        assertEquals("当前服务器版本不支持此功能，请升级服务端", viewModel.state.value.notice)
     }
 }

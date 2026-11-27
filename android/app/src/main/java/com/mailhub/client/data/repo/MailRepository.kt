@@ -1,6 +1,8 @@
 package com.mailhub.client.data.repo
 
 import com.mailhub.client.data.model.Account
+import com.mailhub.client.data.model.BatchCategoryRequest
+import com.mailhub.client.data.model.BatchCategoryResult
 import com.mailhub.client.data.model.BatchRequest
 import com.mailhub.client.data.model.BatchResult
 import com.mailhub.client.data.model.CategoryUpdateRequest
@@ -69,6 +71,9 @@ class MailRepository(private val sessionManager: SessionManager) {
         call { it.messageDecisions(id, limit) }
 
     suspend fun batch(request: BatchRequest): Result<BatchResult> = call { it.batch(request) }
+
+    suspend fun batchCategory(request: BatchCategoryRequest): Result<BatchCategoryResult> =
+        call { it.batchCategory(request) }
 
     suspend fun otp(limit: Int? = null): Result<List<OtpItem>> = call { it.otp(limit) }
 
