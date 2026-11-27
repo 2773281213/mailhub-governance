@@ -79,6 +79,8 @@ def report(name: str, predictions: dict) -> None:
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--ai", action="store_true", help="同时评估当前配置的 AI 接口")
     args = parser.parse_args()
