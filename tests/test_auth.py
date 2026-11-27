@@ -189,8 +189,11 @@ def test_security_headers_on_pages_and_errors(client):
     for response in (client.get("/api/health"), client.get("/api/me")):
         assert response.headers["X-Frame-Options"] == "DENY"
         assert response.headers["X-Content-Type-Options"] == "nosniff"
-        assert "object-src 'none'" in response.headers["Content-Security-Policy"]
-        assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy-Report-Only"]
+        csp = response.headers["Content-Security-Policy"]
+        assert "object-src 'none'" in csp
+        assert "script-src 'self'" in csp
+        assert "frame-ancestors 'none'" in csp
+        assert "Content-Security-Policy-Report-Only" not in response.headers
 
 
 def test_oauth_callback_keeps_its_own_strict_headers(client):

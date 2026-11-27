@@ -162,6 +162,11 @@ def restore(conn, ids: list[int]) -> int:
     return restored
 
 
+def _payload_opt(payload: dict, key: str):
+    """老审计记录的载荷可能没有新字段；返回 None 让 SQL COALESCE 保留原值。"""
+    return payload[key] if key in payload else None
+
+
 def undo(conn, audit_row, *, push_read_state: bool) -> tuple[int, list[int]]:
     """按审计记录里的撤销载荷恢复状态，并把这条审计标为已撤销。
 
@@ -196,17 +201,36 @@ def undo(conn, audit_row, *, push_read_state: bool) -> tuple[int, list[int]]:
         if mid and prev_cat:
             restored += conn.execute(
                 """UPDATE messages
-                   SET category=?, importance=?, governance_source=?, governance_reason=?,
-                       risk_level=?, risk_reasons=?, bill_tier=?, bill_tier_locked=?
+                   SET category=?, importance=?,
+                       confidence=COALESCE(?, confidence),
+                       needs_review=COALESCE(?, needs_review),
+                       governance_source=?, governance_reason=?,
+                       governance_version=COALESCE(?, governance_version),
+                       governance_ministry=COALESCE(?, governance_ministry),
+                       governance_action=COALESCE(?, governance_action),
+                       governance_ts=COALESCE(?, governance_ts),
+                       risk_level=COALESCE(?, risk_level),
+                       risk_reasons=COALESCE(?, risk_reasons),
+                       template_key=COALESCE(?, template_key),
+                       bill_tier=?, bill_facets=COALESCE(?, bill_facets),
+                       bill_tier_locked=?
                    WHERE id=?""",
                 (
                     prev_cat,
                     int(payload.get("importance") or 0),
+                    _payload_opt(payload, "confidence"),
+                    _payload_opt(payload, "needs_review"),
                     str(payload.get("governance_source") or ""),
                     str(payload.get("governance_reason") or ""),
-                    str(payload.get("risk_level") or "none"),
-                    str(payload.get("risk_reasons") or ""),
+                    _payload_opt(payload, "governance_version"),
+                    _payload_opt(payload, "governance_ministry"),
+                    _payload_opt(payload, "governance_action"),
+                    _payload_opt(payload, "governance_ts"),
+                    _payload_opt(payload, "risk_level"),
+                    _payload_opt(payload, "risk_reasons"),
+                    _payload_opt(payload, "template_key"),
                     str(payload.get("bill_tier") or ""),
+                    _payload_opt(payload, "bill_facets"),
                     int(payload.get("bill_tier_locked") or 0),
                     int(mid),
                 ),
@@ -218,15 +242,36 @@ def undo(conn, audit_row, *, push_read_state: bool) -> tuple[int, list[int]]:
             if mid and prev_cat:
                 restored += conn.execute(
                     """UPDATE messages
-                       SET category=?, importance=?, governance_source=?, governance_reason=?,
-                           bill_tier=?, bill_tier_locked=?
+                       SET category=?, importance=?,
+                           confidence=COALESCE(?, confidence),
+                           needs_review=COALESCE(?, needs_review),
+                           governance_source=?, governance_reason=?,
+                           governance_version=COALESCE(?, governance_version),
+                           governance_ministry=COALESCE(?, governance_ministry),
+                           governance_action=COALESCE(?, governance_action),
+                           governance_ts=COALESCE(?, governance_ts),
+                           risk_level=COALESCE(?, risk_level),
+                           risk_reasons=COALESCE(?, risk_reasons),
+                           template_key=COALESCE(?, template_key),
+                           bill_tier=?, bill_facets=COALESCE(?, bill_facets),
+                           bill_tier_locked=?
                        WHERE id=?""",
                     (
                         prev_cat,
                         int(item.get("importance") or 0),
+                        _payload_opt(item, "confidence"),
+                        _payload_opt(item, "needs_review"),
                         str(item.get("governance_source") or ""),
                         str(item.get("governance_reason") or ""),
+                        _payload_opt(item, "governance_version"),
+                        _payload_opt(item, "governance_ministry"),
+                        _payload_opt(item, "governance_action"),
+                        _payload_opt(item, "governance_ts"),
+                        _payload_opt(item, "risk_level"),
+                        _payload_opt(item, "risk_reasons"),
+                        _payload_opt(item, "template_key"),
                         str(item.get("bill_tier") or ""),
+                        _payload_opt(item, "bill_facets"),
                         int(item.get("bill_tier_locked") or 0),
                         int(mid),
                     ),

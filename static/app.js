@@ -108,6 +108,27 @@ function copyText(text) {
     });
 }
 
+/* 下载受鉴权保护的导出文件：fetch 带上 Cookie 与同源 CSRF 头，再转成 Blob 下载。 */
+async function downloadFile(path, opts = {}, fallbackName = "download") {
+  const res = await fetch(path, { credentials: "same-origin", ...opts });
+  if (res.status === 401) { showLogin(); throw new Error("未登录"); }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.detail || `下载失败 (${res.status})`);
+  }
+  const blob = await res.blob();
+  const cd = res.headers.get("Content-Disposition") || "";
+  const m = /filename="?([^";]+)"?/i.exec(cd);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = m ? m[1] : fallbackName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  return blob.size;
+}
+
 /* 防钓鱼发件人展示（与 Android 端 SECURITY.md 第八节一致）：
    风险邮件或显示名内嵌其他邮箱地址时，主行强制展示真实发件地址，避免伪造显示名误导。 */
 const ADDR_IN_NAME_RE = /[\w.+-]+@([\w-]+\.[\w.-]+)/;
@@ -164,6 +185,7 @@ const ACTION_LABELS = {
   change_category: "修正分类", batch_category: "批量改分类", apply_rules: "应用自定义规则",
   bill_tier: "账单定级", delete_account: "删除账户", change_password: "修改管理密码",
   revoke_session: "吊销设备会话", revoke_sessions: "退出其他设备", clean: "批量清理",
+  backup_database: "下载数据库备份", export_audit: "导出审计日志",
 };
 const ACTOR_LABELS = { user: "管理员", system: "系统", ai: "AI", rule: "规则", demo: "演示" };
 const FIELD_LABELS = { sender: "发件人", subject: "主题", body: "正文" };
@@ -1961,6 +1983,7 @@ async function renderSettings() {
     deploy: "",
     notify: channelCount ? `${channelCount} 个通道` : "未配置",
     clean: s.clean_otp_days ? `验证码保留 ${s.clean_otp_days} 天` : "不自动清理",
+    data: "手动下载",
     password: "",
     rules: rules.length ? `${rules.length} 条` : "暂无",
   };
@@ -2114,6 +2137,23 @@ async function renderSettings() {
         </div>
       </details>
 
+      <details class="card set-sec" data-sec="data" ${secOpen("data")}>
+        <summary><h3>${ico("shield")} 数据备份与导出</h3><span class="sec-status">${esc(secStatus.data)}</span></summary>
+        <div class="sec-body">
+          <div class="provider-help">
+            SQLite 热备使用在线备份 API，WAL 模式下也能拿到一致快照。备份中含服务端加密后的邮箱凭据，但 <b>不含 MAILHUB_SECRET</b>；
+            会话与 OAuth 临时事务在备份中已清空。请像原数据库一样保管备份文件。审计导出会遮蔽邮箱地址，并去掉目标 id 与撤销载荷。
+          </div>
+          <div class="set-row"><div class="l">完整数据库热备<small>.sqlite3 文件，用于灾难恢复；恢复后需重新登录</small></div>
+            <button class="btn sm" id="s-backup-db">下载热备</button></div>
+          <div class="set-row"><div class="l">审计日志（JSON）<small>机器可读，最多 5000 条/次；可按下方审计页筛选后重试</small></div>
+            <button class="btn sm" id="s-export-audit-json">导出 JSON</button></div>
+          <div class="set-row"><div class="l">审计日志（CSV）<small>Excel 可直接打开，已做公式注入防护</small></div>
+            <button class="btn sm" id="s-export-audit-csv">导出 CSV</button></div>
+          <div id="s-data-result" class="faint" style="font-size:12px;text-align:right"></div>
+        </div>
+      </details>
+
       <details class="card set-sec" data-sec="password" ${secOpen("password")}>
         <summary><h3>${ico("key")} 修改管理密码与会话</h3><span class="sec-status"></span></summary>
         <div class="sec-body">
@@ -2219,6 +2259,36 @@ async function renderSettings() {
   });
   $("#s-microsoft-copy").addEventListener("click", () => copyText($("#s-microsoft-callback").value));
   $("#s-google-copy")?.addEventListener("click", () => copyText($("#s-google-callback").value));
+
+  // 数据备份与脱敏导出
+  const dataResult = msg => {
+    const el = $("#s-data-result");
+    if (el) el.textContent = msg || "";
+  };
+  const bindDownload = (id, path, opts, fallbackName, label) => {
+    $(id)?.addEventListener("click", async ev => {
+      const btn = ev.target;
+      btn.disabled = true;
+      dataResult(`${label}准备中…`);
+      try {
+        const size = await downloadFile(path, opts, fallbackName);
+        dataResult(`${label}已开始下载（${Math.max(1, Math.round(size / 1024))} KB）`);
+        toast(`${label}已开始下载`);
+      } catch (e) {
+        dataResult(`${label}失败：${e.message}`);
+        toast(e.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  };
+  bindDownload("#s-backup-db", "/api/backup/database", { method: "POST" },
+    "mailhub-backup.sqlite3", "数据库热备");
+  bindDownload("#s-export-audit-json", "/api/audit/export?format=json&limit=5000", {},
+    "mailhub-audit.json", "审计日志 JSON");
+  bindDownload("#s-export-audit-csv", "/api/audit/export?format=csv&limit=5000", {},
+    "mailhub-audit.csv", "审计日志 CSV");
+
   $("#s-ntf-test").addEventListener("click", async ev => {
     ev.target.disabled = true;
     const onepush = $("#s-onepush")?.value.trim() || "";

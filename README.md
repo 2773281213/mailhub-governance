@@ -143,6 +143,15 @@ $env:MAILHUB_SECRET = "demo-secret-not-for-production-0123456789"
 
 脚本只创建 `imap_host=demo.invalid` 的禁用账户，发件域全部是 `*.example`；库里只要有一个真实账户就会拒绝运行（`--reset` 也一样），`data/demo.db` 已被 `.gitignore` 排除。
 
+### 数据备份与导出
+
+登录后在「设置 → 数据备份与导出」可以：
+
+- **下载 SQLite 热备**：调用 `POST /api/backup/database`，用 SQLite 在线备份 API 生成一致快照。备份里的邮箱授权码/OAuth 令牌仍是服务端加密后的密文（`MAILHUB_SECRET` 不在库中），会话表与 OAuth 临时事务已清空；
+- **导出审计日志**：调用 `GET /api/audit/export?format=json|csv`，只导出动作元数据，邮箱地址会打码，CSV 已做公式注入防护。
+
+备份文件与原数据库同等敏感，请放在受控位置，并与 `.env` 中的 `MAILHUB_SECRET` 成对保管；没有密钥的备份无法解密邮箱凭据。
+
 ## 测试与质量门槛
 
 ```bash

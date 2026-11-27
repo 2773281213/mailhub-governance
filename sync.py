@@ -392,6 +392,8 @@ def sync_account(acc_id: int) -> int:
             if uids:
                 _set_status(acc_id, "syncing", f"拉取 {len(uids)} 封")
                 custom = rules.load_custom_rules(conn)
+                # 历史库可能存着会造成灾难性回溯的正则；同步线程不能为此卡死。
+                custom = [r for r in custom if rules.is_safe_pattern(r["pattern"])]
                 # 分块抓取、分块入库：失败的 UID 与入库错误跨块累计，最后统一推进水位
                 failed: set[int] = set()
                 insert_error = ""

@@ -10,7 +10,9 @@
 import imaplib
 import json
 import os
+import sqlite3
 import sys
+import tempfile
 import time
 from types import SimpleNamespace
 
@@ -24,6 +26,7 @@ import connectors  # noqa: E402
 import db  # noqa: E402
 import governance  # noqa: E402
 import oauth_auth  # noqa: E402
+import rules as rules_module  # noqa: E402
 import sessions  # noqa: E402
 import sync  # noqa: E402
 from scripts import run_local  # noqa: E402
@@ -311,8 +314,16 @@ def test_account_port_validation_and_friendly_probe_error(client, monkeypatch):
 def test_vendor_missing_returns_404_and_blocks_traversal(client):
     r1 = client.get("/vendor/echarts.min.js")
     assert r1.status_code == 404
-    r2 = client.get("/vendor/../app.py")
-    assert r2.status_code == 404
+    for path in (
+        "/vendor/../app.py",
+        "/vendor/..%2Fapp.py",
+        "/vendor/..%5Capp.py",
+        "/vendor/%2e%2e%2fapp.py",
+        "/vendor/%2e%2e%5capp.py",
+        "/vendor/C:%5CWindows%5Cwin.ini",
+        "/vendor/%00",
+    ):
+        assert client.get(path).status_code == 404, path
 
 
 def test_secure_cookie_policy(monkeypatch):
@@ -326,9 +337,15 @@ def test_secure_cookie_policy(monkeypatch):
     assert mailhub_app._use_secure_cookie(_req("https", "mail.example")) is True
     assert mailhub_app._use_secure_cookie(_req("http", "127.0.0.1")) is False
     assert mailhub_app._use_secure_cookie(_req("http", "localhost")) is False
+    # 客户端可伪造 X-Forwarded-Proto：既不能让 HTTPS 降级，也不能让公网 HTTP 升级
     assert mailhub_app._use_secure_cookie(
-        _req("http", "127.0.0.1", {"x-forwarded-proto": "https"})) is True
+        _req("https", "mail.example", {"x-forwarded-proto": "http"})) is True
+    assert mailhub_app._use_secure_cookie(
+        _req("http", "127.0.0.1", {"x-forwarded-proto": "https"})) is False
+    assert mailhub_app._use_secure_cookie(
+        _req("http", "mail.example", {"x-forwarded-proto": "https"})) is True
     assert mailhub_app._use_secure_cookie(_req("http", "192.168.1.20")) is False
+    assert mailhub_app._use_secure_cookie(_req("http", "10.0.0.8")) is False
 
     monkeypatch.setenv("MAILHUB_PUBLIC_URL", "https://mail.example.com")
     assert mailhub_app._use_secure_cookie(_req("http", "192.168.1.20")) is True
@@ -505,6 +522,159 @@ def test_rule_preview_edit_contains_mode_and_apply_protects_risky_mail(client):
     assert conn.execute("SELECT category FROM messages WHERE id=?", (ids[3],)).fetchone()["category"] == "重要"
     # 高风险邮件保持「可疑」
     assert conn.execute("SELECT category FROM messages WHERE id=?", (ids[2],)).fetchone()["category"] == "可疑"
+
+
+def test_rule_regex_rejects_catastrophic_nesting(client):
+    """ReDoS 防护：嵌套量词拒绝保存/预览，普通正则不受影响。"""
+    assert rules_module.is_safe_pattern("(a+)+$") is False
+    assert rules_module.is_safe_pattern(r"^(\w+\s?)*$") is False
+    assert rules_module.is_safe_pattern(r"(.*a){20}") is False
+    assert rules_module.is_safe_pattern(r"^invoice-\d{4}$") is True
+
+    for pattern in ("(a+)+$", r"^(\w+\s?)*$", r"(.*a){20}"):
+        prev = client.post("/api/rules/preview", json={
+            "field": "body", "pattern": pattern, "category": "通知", "match_mode": "regex",
+        })
+        assert prev.status_code == 400, pattern
+        assert "过度回溯" in prev.json()["detail"]
+
+        created = client.post("/api/rules", json={
+            "name": "bad", "field": "body", "pattern": pattern,
+            "category": "通知", "match_mode": "regex",
+        })
+        assert created.status_code == 400, pattern
+
+    ok = client.post("/api/rules/preview", json={
+        "field": "subject", "pattern": r"^invoice-\d{4}$",
+        "category": "账单", "match_mode": "regex",
+    })
+    assert ok.status_code == 200
+
+
+def test_csp_is_enforced_not_report_only(client):
+    r = client.get("/")
+    assert r.status_code == 200
+    csp = r.headers.get("Content-Security-Policy", "")
+    assert "default-src 'self'" in csp
+    assert "script-src 'self'" in csp
+    assert "frame-ancestors 'none'" in csp
+    assert "Content-Security-Policy-Report-Only" not in r.headers
+
+
+def test_database_backup_requires_login_and_scrubs_sessions():
+    unauth = TestClient(mailhub_app.app, base_url="https://testserver")
+    assert unauth.post("/api/backup/database").status_code == 401
+
+    db.init_db()
+    oauth_auth.init_oauth_db()
+    db.set_setting("admin_hash", hash_password(PASSWORD))
+    sessions.revoke_all_sessions()
+    mailhub_app.login_throttle = sessions.LoginThrottle()
+    c = TestClient(mailhub_app.app, base_url="https://testserver")
+    assert c.post("/api/login", json={"password": PASSWORD}).status_code == 200
+    assert c.post("/api/backup/database").status_code == 200
+
+    r = c.post("/api/backup/database")
+    assert r.status_code == 200
+    assert "attachment" in r.headers.get("content-disposition", "")
+    assert r.headers.get("cache-control") == "no-store"
+    fd, path = tempfile.mkstemp(suffix=".sqlite3")
+    os.close(fd)
+    try:
+        with open(path, "wb") as fh:
+            fh.write(r.content)
+        copied = sqlite3.connect(path)
+        try:
+            tables = {row[0] for row in copied.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            assert {"accounts", "messages", "settings", "audit_log"} <= tables
+            assert copied.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            assert copied.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
+            assert copied.execute("SELECT COUNT(*) FROM oauth_transactions").fetchone()[0] == 0
+        finally:
+            copied.close()
+    finally:
+        os.remove(path)
+    row = db.get_conn().execute(
+        "SELECT COUNT(*) c FROM audit_log WHERE action='backup_database'").fetchone()
+    assert row["c"] >= 1
+
+
+def test_audit_export_masks_emails_and_drops_payload(client):
+    db.audit("delete_account", actor="user", tier="C", target_ids=[7],
+             reason="删除账户 alice@example.com =SUM(1,1)",
+             reversible=True, undo_payload={"ids": [7]})
+    db.audit("clean", actor="user", tier="C", target_ids=[8],
+             reason='=HYPERLINK("http://evil.test")', allowed=True)
+
+    unauth = TestClient(mailhub_app.app, base_url="https://testserver")
+    assert unauth.get("/api/audit/export?format=json").status_code == 401
+
+    r = client.get("/api/audit/export?format=json&limit=50")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["format"] == "json" and data["returned"] >= 2
+    item = next(x for x in data["items"] if "alice" in x["reason"] or "***@example.com" in x["reason"])
+    assert "alice@example.com" not in item["reason"]
+    assert "***@example.com" in item["reason"]
+    assert "target_ids" not in item and "undo_payload" not in item
+
+    csv_resp = client.get("/api/audit/export?format=csv&limit=50")
+    assert csv_resp.status_code == 200
+    assert csv_resp.headers["content-type"].startswith("text/csv")
+    text = csv_resp.content.decode("utf-8")
+    assert text.startswith("\ufeff")
+    assert "id,ts,iso_time,actor,action,tier,target_count,reason,allowed,reversible,undone" in text
+    assert "'=HYPERLINK" in text
+    assert "alice@example.com" not in text
+
+    assert client.get("/api/audit/export?format=xml").status_code == 400
+
+
+def test_category_undo_restores_bill_and_review_fields(client):
+    conn = db.get_conn()
+    cur = conn.execute(
+        """INSERT INTO accounts(name, email, provider, auth_type, imap_host, imap_port,
+                                secret_enc, color, enabled)
+           VALUES('t','bill@example.test','custom','password','imap.example.test',993,'x','#123456',1)"""
+    )
+    acc = int(cur.lastrowid)
+    cur = conn.execute(
+        """INSERT INTO messages(account_id, uid, subject, sender_addr, body_text, category,
+                                importance, confidence, needs_review, bill_tier, bill_facets,
+                                bill_tier_locked, template_key)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (acc, 11, "Invoice #11", "billing@vendor.test", "total 100", "账单", 3, 0.7, 1,
+         "重要", '{"vendor":"acme","amount":100}', 1, "vendor.test|invoice"),
+    )
+    mid = int(cur.lastrowid)
+    conn.commit()
+
+    r = client.post(f"/api/messages/{mid}/category", json={"category": "通知"})
+    assert r.status_code == 200
+    row = dict(conn.execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone())
+    assert row["bill_tier_locked"] == 0 and row["bill_tier"] == "" and row["bill_facets"] == "{}"
+    assert row["needs_review"] == 0 and row["confidence"] == 1.0
+
+    u = client.post(f"/api/audit/{r.json()['audit_id']}/undo")
+    assert u.status_code == 200
+    row = dict(conn.execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone())
+    assert row["category"] == "账单"
+    assert row["bill_tier"] == "重要"
+    assert row["bill_facets"] == '{"vendor":"acme","amount":100}'
+    assert row["bill_tier_locked"] == 1
+    assert row["confidence"] == 0.7 and row["needs_review"] == 1
+
+    # 批量改分类同样要清掉旧的账单锁定，撤销后完整恢复
+    b = client.post("/api/messages/batch-category", json={"ids": [mid], "category": "通知"})
+    assert b.status_code == 200
+    row = dict(conn.execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone())
+    assert row["bill_tier_locked"] == 0 and row["bill_facets"] == "{}"
+    assert client.post(f"/api/audit/{b.json()['audit_id']}/undo").status_code == 200
+    row = dict(conn.execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone())
+    assert row["bill_tier_locked"] == 1
+    assert row["bill_facets"] == '{"vendor":"acme","amount":100}'
+    assert row["needs_review"] == 1 and row["confidence"] == 0.7
 
 
 # ---------------- 7. 一键本机启动脚本 ----------------
