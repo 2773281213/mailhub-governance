@@ -697,3 +697,192 @@ def test_run_local_env_generation_and_loading(tmp_path, monkeypatch):
     assert run_local.load_dotenv(env_path) is True
     assert os.environ["MAILHUB_TZ"] == "Asia/Shanghai"
     assert os.environ["MAILHUB_PUBLIC_URL"] == "http://custom.local:9000"
+
+
+
+# ---------------- 8. 第四轮 Step 1（W-Fix）回归测试 ----------------
+
+def test_single_correction_rule_undo_lifecycle_and_no_auto_backfill(client):
+    conn = db.get_conn()
+    cur = conn.execute(
+        """INSERT INTO accounts(name, email, provider, auth_type, imap_host, imap_port,
+                                secret_enc, color, enabled)
+           VALUES('测试', 'u@example.test', 'custom', 'password', 'imap.example.test', 993,
+                  'x', '#38bdf8', 1)"""
+    )
+    acc = int(cur.lastrowid)
+    mids = []
+    for uid, subj in ((1, "Newsletter #1"), (2, "Newsletter #2"), (3, "Newsletter #3")):
+        c = conn.execute(
+            """INSERT INTO messages(account_id, uid, subject, sender_addr, body_text, category, unread)
+               VALUES(?,?,?,?,?,'订阅',1)""",
+            (acc, uid, subj, "digest@news.example", "hello"),
+        )
+        mids.append(int(c.lastrowid))
+    conn.commit()
+
+    # 1) 单封纠偏 + 建规则：不自动重算同发件人存量邮件；撤销时连带删除未改动的新规则
+    r1 = client.post(f"/api/messages/{mids[0]}/category", json={
+        "category": "重要",
+        "create_rule": "sender",
+    })
+    assert r1.status_code == 200
+    rule1 = r1.json()["rule_id"]
+    assert rule1 > 0
+    # 另外两封同发件人存量邮件保持原分类「订阅」
+    other_cats = [
+        r["category"] for r in conn.execute(
+            "SELECT category FROM messages WHERE id IN (?,?)", (mids[1], mids[2])
+        ).fetchall()
+    ]
+    assert other_cats == ["订阅", "订阅"]
+
+    u1 = client.post(f"/api/audit/{r1.json()['audit_id']}/undo")
+    assert u1.status_code == 200
+    assert u1.json()["rule_deleted"] is True
+    assert "已连带删除" in u1.json()["rule_note"]
+    assert conn.execute("SELECT COUNT(*) c FROM rules WHERE id=?", (rule1,)).fetchone()["c"] == 0
+
+    # 2) 建规则后若被人工编辑过，撤销单封纠偏时保留该规则并说明
+    r2 = client.post(f"/api/messages/{mids[0]}/category", json={
+        "category": "重要",
+        "create_rule": "sender",
+    })
+    rule2 = r2.json()["rule_id"]
+    assert client.put(f"/api/rules/{rule2}", json={
+        "name": "人工改名后的规则",
+        "field": "sender",
+        "pattern": r"^digest@news\.example$",
+        "category": "重要",
+        "priority": 30,
+        "enabled": True,
+        "match_mode": "regex",
+    }).status_code == 200
+    u2 = client.post(f"/api/audit/{r2.json()['audit_id']}/undo")
+    assert u2.status_code == 200
+    assert u2.json()["rule_deleted"] is False
+    assert "已被编辑" in u2.json()["rule_note"]
+    assert conn.execute("SELECT COUNT(*) c FROM rules WHERE id=?", (rule2,)).fetchone()["c"] == 1
+    conn.execute("DELETE FROM rules WHERE id=?", (rule2,))
+    conn.commit()
+
+    # 3) 建规则后若已被手动删除，撤销时安静说明不报错
+    r3 = client.post(f"/api/messages/{mids[0]}/category", json={
+        "category": "通知",
+        "create_rule": "domain",
+    })
+    rule3 = r3.json()["rule_id"]
+    assert client.delete(f"/api/rules/{rule3}").status_code == 200
+    u3 = client.post(f"/api/audit/{r3.json()['audit_id']}/undo")
+    assert u3.status_code == 200
+    assert u3.json()["rule_deleted"] is False
+    assert "已被删除" in u3.json()["rule_note"]
+
+
+def test_risk_guardrails_for_single_and_batch_category_and_attention_filter(client):
+    _acc_id, ids = _seed_account_and_messages()
+    risky_id = ids[2]  # category=可疑, risk_level=high
+
+    # 单封路径：未勾选 clear_risk 时拒绝把可疑/中高风险邮件改成普通分类
+    denied = client.post(f"/api/messages/{risky_id}/category", json={
+        "category": "通知",
+        "clear_risk": False,
+    })
+    assert denied.status_code == 400
+    assert "清除风险标记" in denied.json()["detail"]
+
+    # 批量路径：跳过可疑和中高风险邮件，返回 skipped 与原因
+    batch = client.post("/api/messages/batch-category", json={
+        "ids": ids,
+        "category": "通知",
+    })
+    assert batch.status_code == 200
+    bdata = batch.json()
+    assert bdata["count"] == 3
+    assert bdata["skipped"] == 1
+    assert "跳过" in bdata["skipped_reason"]
+    assert db.get_conn().execute(
+        "SELECT category FROM messages WHERE id=?", (risky_id,)
+    ).fetchone()["category"] == "可疑"
+
+    # attention=1 口径与 overview.stats.important_unread 完全一致
+    ov = client.get("/api/overview").json()
+    att_unread = client.get("/api/messages?attention=1&unread=1").json()
+    assert att_unread["total"] == ov["stats"]["important_unread"]
+
+
+def test_apply_rules_reversible_and_enforces_500_cap(client):
+    conn = db.get_conn()
+    cur = conn.execute(
+        """INSERT INTO accounts(name, email, provider, auth_type, imap_host, imap_port,
+                                secret_enc, color, enabled)
+           VALUES('批量', 'bulk@example.test', 'custom', 'password', 'imap.example.test', 993,
+                  'x', '#38bdf8', 1)"""
+    )
+    acc = int(cur.lastrowid)
+    now = time.time()
+    conn.executemany(
+        """INSERT INTO messages(account_id, uid, subject, sender_addr, body_text, category, date_ts)
+           VALUES(?,?,?,?,?,'其他',?)""",
+        [(acc, i + 1, f"Code {100000 + i}", "bot@bulk.example", f"您的验证码是 {100000 + i}", now - i)
+         for i in range(505)],
+    )
+    conn.commit()
+
+    assert client.post("/api/rules", json={
+        "name": "批量验证码",
+        "field": "sender",
+        "pattern": "bot@bulk.example",
+        "category": "验证码",
+        "priority": 10,
+        "enabled": True,
+        "match_mode": "contains",
+    }).status_code == 200
+
+    # 超过 500 封待更新且未指定 batch=True 时，409 拒绝且不静默修改任何行
+    over = client.post("/api/rules/apply")
+    assert over.status_code == 409
+    assert "500" in over.json()["detail"]
+    assert conn.execute(
+        "SELECT COUNT(*) c FROM messages WHERE account_id=? AND category='验证码'", (acc,)
+    ).fetchone()["c"] == 0
+
+    # 显式 batch=True 分批执行：第一批 500 封（可撤销），第二批 5 封（可撤销）
+    b1 = client.post("/api/rules/apply", json={"batch": True})
+    assert b1.status_code == 200
+    assert b1.json()["updated"] == 500 and b1.json()["remaining"] == 5 and b1.json()["reversible"] is True
+
+    b2 = client.post("/api/rules/apply", json={"batch": True})
+    assert b2.status_code == 200
+    assert b2.json()["updated"] == 5 and b2.json()["remaining"] == 0
+
+    # 撤销第二批，5 封恢复为「其他」且 otp_code 恢复为空
+    u2 = client.post(f"/api/audit/{b2.json()['audit_id']}/undo")
+    assert u2.status_code == 200 and u2.json()["restored"] == 5
+    assert conn.execute(
+        "SELECT COUNT(*) c FROM messages WHERE account_id=? AND category='其他'", (acc,)
+    ).fetchone()["c"] == 5
+
+
+def test_known_domain_allows_explicit_custom_imap_override(client, monkeypatch):
+    monkeypatch.setattr(oauth_auth, "probe_connection", lambda _acc, _cred: None)
+    monkeypatch.setattr(sync.engine, "trigger", lambda _aid: None)
+
+    # 已知域名显式选 custom 允许填写企业/区域服务器
+    ok = client.post("/api/accounts", json={
+        "name": "Zoho 企业区",
+        "provider": "custom",
+        "email": "corp@zoho.com",
+        "secret": "app-secret",
+        "imap_host": "imappro.zoho.com",
+        "imap_port": 993,
+    })
+    assert ok.status_code == 200
+
+    # 错选另一家预设服务商仍然 400 拒绝
+    mismatch = client.post("/api/accounts", json={
+        "provider": "qq",
+        "email": "someone@zoho.com",
+        "secret": "app-secret",
+    })
+    assert mismatch.status_code == 400

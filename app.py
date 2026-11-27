@@ -358,7 +358,12 @@ async def delete_session(sid: str):
 
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "ts": time.time(), "api_version": API_VERSION}
+    return {
+        "ok": True,
+        "ts": time.time(),
+        "api_version": API_VERSION,
+        "initial_password_pending": os.path.isfile(_initial_password_path()),
+    }
 
 
 @app.get("/api/meta")
@@ -453,7 +458,7 @@ def _normalize_account_body(body: AccountBody):
     detected = oauth_auth.detect_provider(normalized_email)
     if requested in ("", "auto"):
         requested = detected
-    elif detected != "custom" and requested != detected:
+    elif requested != "custom" and detected != "custom" and requested != detected:
         label = providers.get(detected).label
         raise HTTPException(
             status_code=400,
@@ -682,7 +687,8 @@ def _fts_searchable(q: str) -> bool:
 
 
 def _message_filter(category: str, account: int, unread: int, q: str,
-                    bill_tier: str, has_attach: int = -1, risk: str = "") -> tuple[str, list]:
+                    bill_tier: str, has_attach: int = -1, risk: str = "",
+                    attention: int = 0) -> tuple[str, list]:
     """收件箱筛选条件；列表和「选择全部」共用，保证两者选中的是同一批邮件。"""
     where, args = ["1=1"], []
     if category:
@@ -695,6 +701,8 @@ def _message_filter(category: str, account: int, unread: int, q: str,
         where.append("m.unread=?"); args.append(unread)
     if has_attach in (0, 1):
         where.append("m.has_attach=?"); args.append(has_attach)
+    if attention == 1:
+        where.append("(m.category IN ('重要','安全','可疑') OR m.importance >= 4)")
     risk_val = (risk or "").strip().lower()
     if risk_val == "any":
         where.append("m.risk_level IN ('low','medium','high')")
@@ -723,9 +731,10 @@ SELECT_ALL_LIMIT = 5000
 @app.get("/api/messages/ids")
 async def list_message_ids(category: str = "", account: int = 0, unread: int = -1,
                            q: str = "", bill_tier: str = "", has_attach: int = -1,
-                           risk: str = ""):
+                           risk: str = "", attention: int = 0):
     """当前筛选条件下全部邮件的 id（跨页全选用）。"""
-    cond, args = _message_filter(category, account, unread, q, bill_tier, has_attach, risk)
+    cond, args = _message_filter(
+        category, account, unread, q, bill_tier, has_attach, risk, attention)
     conn = get_conn()
     total = conn.execute(f"SELECT COUNT(*) c FROM messages m WHERE {cond}", args).fetchone()["c"]
     rows = conn.execute(
@@ -764,12 +773,13 @@ def _decode_cursor(token: str) -> tuple[float, int]:
 def _list_messages_sync(category: str = "", account: int = 0, unread: int = -1,
                         q: str = "", page: int = 1, page_size: int = 40, bill_tier: str = "",
                         before_ts: float = 0, before_id: int = 0, cursor: str = "",
-                        has_attach: int = -1, risk: str = ""):
+                        has_attach: int = -1, risk: str = "", attention: int = 0):
     conn = get_conn()
     if cursor:
         # 不透明游标优先于旧的 before_ts / before_id
         before_ts, before_id = _decode_cursor(cursor)
-    cond, args = _message_filter(category, account, unread, q, bill_tier, has_attach, risk)
+    cond, args = _message_filter(
+        category, account, unread, q, bill_tier, has_attach, risk, attention)
     page_size = min(100, max(10, page_size))
     # 游标分页：按 (date_ts, id) 取下一页，不用 OFFSET，也不统计总数
     cursor_mode = before_id > 0
@@ -810,10 +820,10 @@ def _list_messages_sync(category: str = "", account: int = 0, unread: int = -1,
 async def list_messages(category: str = "", account: int = 0, unread: int = -1,
                         q: str = "", page: int = 1, page_size: int = 40, bill_tier: str = "",
                         before_ts: float = 0, before_id: int = 0, cursor: str = "",
-                        has_attach: int = -1, risk: str = ""):
+                        has_attach: int = -1, risk: str = "", attention: int = 0):
     return await asyncio.to_thread(_list_messages_sync, category, account, unread, q, page,
                                    page_size, bill_tier, before_ts, before_id, cursor,
-                                   has_attach, risk)
+                                   has_attach, risk, attention)
 
 
 # ---------- 已读状态双向同步：本地改动登记 ----------
@@ -1000,8 +1010,15 @@ async def update_message_category(msg_id: int, body: CategoryUpdateBody):
     prev = dict(row)
     now_ts = time.time()
     new_cat = body.category
+    prev_risk_level = prev["risk_level"] or ""
+    if (prev_risk_level in ("medium", "high") or prev["category"] == "可疑") \
+            and new_cat != "可疑" and not body.clear_risk:
+        raise HTTPException(
+            status_code=400,
+            detail="中高风险或「可疑」邮件修改分类前，请先勾选「清除风险标记」",
+        )
     new_imp = governance._default_importance(new_cat)
-    new_risk = "none" if (body.clear_risk and new_cat != "可疑") else (prev["risk_level"] or "none")
+    new_risk = "none" if (body.clear_risk and new_cat != "可疑") else (prev_risk_level or "none")
     new_risk_reasons = "" if (body.clear_risk and new_cat != "可疑") else (prev["risk_reasons"] or "")
     new_bill_tier = prev["bill_tier"] or ""
     new_bill_facets = prev["bill_facets"] or "{}"
@@ -1025,7 +1042,9 @@ async def update_message_category(msg_id: int, body: CategoryUpdateBody):
         new_bill_locked = 0
 
     reason = f"用户手动修正分类：「{prev['category']}」→「{new_cat}」"
-    if body.clear_risk and prev["risk_level"] not in ("", "none"):
+    if body.clear_risk and new_cat != "可疑" and (
+        prev_risk_level not in ("", "none") or prev["category"] == "可疑"
+    ):
         reason += "（已确认非风险邮件）"
     conn.execute(
         """UPDATE messages
@@ -1043,6 +1062,7 @@ async def update_message_category(msg_id: int, body: CategoryUpdateBody):
     )
 
     rule_id = 0
+    created_rule_snapshot: dict | None = None
     sender_addr = (prev["sender_addr"] or "").strip().lower()
     if body.create_rule and sender_addr:
         if body.create_rule == "sender":
@@ -1060,11 +1080,21 @@ async def update_message_category(msg_id: int, body: CategoryUpdateBody):
             if existing_rule:
                 rule_id = int(existing_rule["id"])
             else:
+                rule_name = rname[:80]
                 cur = conn.execute(
                     "INSERT INTO rules(name, field, pattern, category, priority, enabled) VALUES(?,?,?,?,?,1)",
-                    (rname[:80], "sender", pattern, new_cat, 50),
+                    (rule_name, "sender", pattern, new_cat, 50),
                 )
                 rule_id = int(cur.lastrowid)
+                created_rule_snapshot = {
+                    "id": rule_id,
+                    "name": rule_name,
+                    "field": "sender",
+                    "pattern": pattern,
+                    "category": new_cat,
+                    "priority": 50,
+                    "enabled": 1,
+                }
                 reason += f"；已创建规则 #{rule_id}"
     conn.commit()
     undo_payload = {
@@ -1086,6 +1116,8 @@ async def update_message_category(msg_id: int, body: CategoryUpdateBody):
         "bill_facets": prev["bill_facets"] or "{}",
         "bill_tier_locked": int(prev["bill_tier_locked"] or 0),
     }
+    if created_rule_snapshot is not None:
+        undo_payload["created_rule"] = created_rule_snapshot
     audit_id = audit("change_category", actor="user", tier="A", target_ids=[msg_id],
                      reason=reason, reversible=True, undo_payload=undo_payload)
     return {
@@ -1134,6 +1166,9 @@ async def message_decisions(msg_id: int, limit: int = 20):
     return {"message_id": msg_id, "current": cur, "decisions": decisions}
 
 
+BATCH_CATEGORY_SKIP_REASON = "中高风险或「可疑」邮件需逐封确认并勾选「清除风险标记」，批量改分类已自动跳过"
+
+
 class BatchCategoryBody(BaseModel):
     ids: list[int]
     category: str
@@ -1141,18 +1176,25 @@ class BatchCategoryBody(BaseModel):
 
 @app.post("/api/messages/batch-category")
 async def batch_category(body: BatchCategoryBody):
-    """批量人工修正分类，写入审计日志（纯本地标签动作，不触碰邮箱服务器）。"""
+    """批量人工修正分类，写入审计日志（纯本地标签动作，跳过中高风险与可疑邮件）。"""
     if body.category not in rules_mod.CATEGORIES:
         raise HTTPException(status_code=400, detail="非法分类")
-    ids = [int(i) for i in (body.ids or [])[:500]]
+    raw_ids = body.ids or []
+    if len(raw_ids) > message_ops.SQL_CHUNK:
+        raise HTTPException(
+            status_code=400,
+            detail=f"单次批量改分类最多 {message_ops.SQL_CHUNK} 封，请分批提交",
+        )
+    ids = [int(i) for i in raw_ids]
     if not ids:
-        return {"ok": True, "count": 0, "category": body.category}
+        return {"ok": True, "count": 0, "skipped": 0, "skipped_reason": "", "category": body.category}
     conn = get_conn()
     now_ts = time.time()
     ministry = _ministry_for_category(body.category)
     imp = governance._default_importance(body.category)
     reason = f"用户批量修正分类为「{body.category}」"
     updated_ids: list[int] = []
+    skipped_ids: list[int] = []
     prev_items: list[dict] = []
     for chunk in message_ops.chunk_ids(ids):
         ph = ",".join("?" * len(chunk))
@@ -1165,10 +1207,18 @@ async def batch_category(body: BatchCategoryBody):
                 FROM messages WHERE deleted_ts=0 AND id IN ({ph})""",
             chunk,
         ).fetchall()
-        found = [int(r["id"]) for r in rows]
+        eligible_rows = []
+        for r in rows:
+            if body.category != "可疑" and (
+                (r["risk_level"] or "") in ("medium", "high") or r["category"] == "可疑"
+            ):
+                skipped_ids.append(int(r["id"]))
+            else:
+                eligible_rows.append(r)
+        found = [int(r["id"]) for r in eligible_rows]
         if not found:
             continue
-        for r in rows:
+        for r in eligible_rows:
             prev_items.append({
                 "id": int(r["id"]),
                 "category": r["category"],
@@ -1211,11 +1261,25 @@ async def batch_category(body: BatchCategoryBody):
     if body.category == "账单" and updated_ids:
         governance.retier_bills(conn, only_missing=True)
     conn.commit()
+    skipped = len(skipped_ids)
+    skipped_reason = BATCH_CATEGORY_SKIP_REASON if skipped else ""
+    audit_reason = reason + (f"（跳过 {skipped} 封中高风险或可疑邮件）" if skipped else "")
+    audit_targets = updated_ids if updated_ids else skipped_ids
     undo_payload = {"items": prev_items} if prev_items else None
-    audit_id = audit("batch_category", actor="user", tier="A", target_ids=updated_ids,
-                     reason=reason, reversible=undo_payload is not None, undo_payload=undo_payload)
-    return {"ok": True, "count": len(updated_ids), "category": body.category,
-            "audit_id": audit_id, "reversible": undo_payload is not None}
+    audit_id = audit(
+        "batch_category", actor="user", tier="A", target_ids=audit_targets,
+        reason=audit_reason, allowed=bool(updated_ids),
+        reversible=undo_payload is not None, undo_payload=undo_payload,
+    )
+    return {
+        "ok": True,
+        "count": len(updated_ids),
+        "skipped": skipped,
+        "skipped_reason": skipped_reason,
+        "category": body.category,
+        "audit_id": audit_id,
+        "reversible": undo_payload is not None,
+    }
 
 
 class BatchBody(BaseModel):
@@ -1452,13 +1516,15 @@ async def undo_action(audit_id: int):
         raise HTTPException(status_code=400,
                             detail=f"动作「{row['action']}」不可撤销（已在邮箱服务器上永久生效）")
 
-    restored, push_accounts = message_ops.undo(
+    restored, push_accounts, meta = message_ops.undo_with_details(
         conn, row, push_read_state=sync.read_state_sync_enabled())
     conn.commit()
     _trigger_read_state_sync(push_accounts)
-    audit("undo", actor="user", tier="A", target_ids=[audit_id],
-          reason=f"撤销审计 #{audit_id}（{row['action']}），恢复 {restored} 封")
-    return {"ok": True, "restored": restored}
+    undo_reason = f"撤销审计 #{audit_id}（{row['action']}），恢复 {restored} 封"
+    if meta.get("rule_note"):
+        undo_reason += f"；{meta['rule_note']}"
+    audit("undo", actor="user", tier="A", target_ids=[audit_id], reason=undo_reason)
+    return {"ok": True, "restored": restored, **meta}
 
 
 @app.get("/api/audit/export")
@@ -2118,11 +2184,11 @@ async def preview_rule(body: RulePreviewBody):
         col_sql = ("substr(body_text, 1, 3000) AS body_text"
                    if body.field == "body" else "'' AS body_text")
         rows = conn.execute(
-            f"""SELECT id, subject, sender_addr, category, bill_tier, date_ts, {col_sql}
+            f"""SELECT id, subject, sender_addr, category, bill_tier, risk_level, date_ts, {col_sql}
                 FROM messages WHERE deleted_ts=0 ORDER BY date_ts DESC, id DESC LIMIT ?""",
             (cap,),
         ).fetchall()
-        matched = would_change = 0
+        matched = would_change = skipped_risky = 0
         samples = []
         for r in rows:
             target = (r["subject"] if body.field == "subject"
@@ -2131,7 +2197,10 @@ async def preview_rule(body: RulePreviewBody):
             if not compiled.search(target):
                 continue
             matched += 1
-            if r["category"] != body.category:
+            protected_risk = (r["risk_level"] or "") in ("medium", "high") or r["category"] == "可疑"
+            if protected_risk:
+                skipped_risky += 1
+            elif r["category"] != body.category:
                 would_change += 1
             if len(samples) < 15:
                 samples.append({
@@ -2140,7 +2209,8 @@ async def preview_rule(body: RulePreviewBody):
                     "sender_addr": r["sender_addr"] or "",
                     "current_category": _display_category(r["category"], r["bill_tier"]),
                     "target_category": body.category,
-                    "changed": r["category"] != body.category,
+                    "changed": (not protected_risk) and (r["category"] != body.category),
+                    "skipped_risky": protected_risk,
                     "date_ts": r["date_ts"],
                 })
         return {
@@ -2149,20 +2219,37 @@ async def preview_rule(body: RulePreviewBody):
             "scanned": len(rows),
             "matched": matched,
             "would_change": would_change,
+            "skipped_risky": skipped_risky,
             "samples": samples,
         }
 
     return await asyncio.to_thread(_run_preview)
 
 
+APPLY_RULES_MAX_UPDATES = message_ops.SQL_CHUNK
+
+
+class ApplyRulesBody(BaseModel):
+    batch: bool = False
+
+
 @app.post("/api/rules/apply")
-async def apply_custom_rules():
-    """把已启用的自定义规则应用到现有本地邮件（不覆写中高风险可疑邮件），纯标签动作。"""
+async def apply_custom_rules(body: ApplyRulesBody | None = None):
+    """把已启用的自定义规则应用到现有本地邮件（不覆写中高风险/可疑邮件），支持受控可撤销回滚。"""
+    allow_batch = bool(body and body.batch)
+
     def _run_apply():
         conn = get_conn()
         custom = rules_mod.load_custom_rules(conn)
         if not custom:
-            return {"ok": True, "scanned": 0, "updated": 0}
+            return {
+                "ok": True,
+                "scanned": 0,
+                "updated": 0,
+                "skipped_risky": 0,
+                "remaining": 0,
+                "reversible": False,
+            }
         compiled = []
         for r in custom:
             if not rules_mod.is_safe_pattern(r["pattern"]):
@@ -2172,27 +2259,75 @@ async def apply_custom_rules():
             except re.error:
                 continue
         rows = conn.execute(
-            """SELECT id, subject, sender_addr, substr(body_text, 1, 3000) AS body_text,
-                      category, otp_code, risk_level
-               FROM messages WHERE deleted_ts=0"""
+            """SELECT id, subject, sender_addr, substr(body_text, 1, 3000) AS body_scan,
+                      category, otp_code, importance, confidence, needs_review,
+                      governance_source, governance_reason, governance_version,
+                      governance_ministry, governance_action, governance_ts,
+                      risk_level, risk_reasons, template_key,
+                      bill_tier, bill_facets, bill_tier_locked
+               FROM messages WHERE deleted_ts=0 ORDER BY date_ts DESC, id DESC"""
         ).fetchall()
-        now_ts = time.time()
-        updated_ids: list[int] = []
+        skipped_risky = 0
+        pending_changes: list[tuple[dict, str]] = []
         for r in rows:
-            if r["risk_level"] in ("medium", "high"):
-                continue
             hit_cat = ""
             for field, pat, cat in compiled:
                 target = (r["subject"] if field == "subject"
                           else r["sender_addr"] if field == "sender"
-                          else r["body_text"]) or ""
+                          else r["body_scan"]) or ""
                 if pat.search(target):
                     hit_cat = cat
                     break
-            if not hit_cat or hit_cat == r["category"]:
+            if not hit_cat:
                 continue
-            otp = (rules_mod.extract_otp(r["subject"] or "", r["body_text"] or "")
+            if (r["risk_level"] or "") in ("medium", "high") or r["category"] == "可疑":
+                skipped_risky += 1
+                continue
+            if hit_cat == r["category"]:
+                continue
+            pending_changes.append((dict(r), hit_cat))
+
+        total_pending = len(pending_changes)
+        if total_pending > APPLY_RULES_MAX_UPDATES and not allow_batch:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"匹配待更新邮件共 {total_pending} 封，超过单次可撤销上限"
+                    f"（{APPLY_RULES_MAX_UPDATES} 封），未执行修改；请收窄规则或分批应用"
+                ),
+            )
+
+        selected = pending_changes[:APPLY_RULES_MAX_UPDATES] if allow_batch else pending_changes
+        remaining = max(0, total_pending - len(selected))
+        now_ts = time.time()
+        updated_ids: list[int] = []
+        prev_items: list[dict] = []
+        touched_bill = False
+        for r, hit_cat in selected:
+            prev_items.append({
+                "id": int(r["id"]),
+                "category": r["category"],
+                "otp_code": r["otp_code"] or "",
+                "importance": int(r["importance"] or 0),
+                "confidence": float(r["confidence"] or 0),
+                "needs_review": int(r["needs_review"] or 0),
+                "governance_source": r["governance_source"] or "",
+                "governance_reason": r["governance_reason"] or "",
+                "governance_version": r["governance_version"] or "",
+                "governance_ministry": r["governance_ministry"] or "",
+                "governance_action": r["governance_action"] or "",
+                "governance_ts": float(r["governance_ts"] or 0),
+                "risk_level": r["risk_level"] or "none",
+                "risk_reasons": r["risk_reasons"] or "",
+                "template_key": r["template_key"] or "",
+                "bill_tier": r["bill_tier"] or "",
+                "bill_facets": r["bill_facets"] or "{}",
+                "bill_tier_locked": int(r["bill_tier_locked"] or 0),
+            })
+            otp = (rules_mod.extract_otp(r["subject"] or "", r["body_scan"] or "")
                    if hit_cat == "验证码" else (r["otp_code"] or ""))
+            if hit_cat == "账单":
+                touched_bill = True
             conn.execute(
                 """UPDATE messages
                    SET category=?, otp_code=?, importance=?, confidence=?, needs_review=0,
@@ -2213,12 +2348,29 @@ async def apply_custom_rules():
                  hit_cat, hit_cat, hit_cat, r["id"]),
             )
             updated_ids.append(int(r["id"]))
-        if updated_ids:
+        if touched_bill and updated_ids:
             governance.retier_bills(conn, only_missing=True)
         conn.commit()
-        audit("apply_rules", actor="user", tier="A", target_ids=updated_ids,
-              reason=f"应用自定义规则：扫描 {len(rows)} 封，更新 {len(updated_ids)} 封")
-        return {"ok": True, "scanned": len(rows), "updated": len(updated_ids)}
+        undo_payload = {"items": prev_items} if prev_items else None
+        reason = f"应用自定义规则：扫描 {len(rows)} 封，更新 {len(updated_ids)} 封"
+        if skipped_risky:
+            reason += f"（跳过 {skipped_risky} 封风险/可疑邮件）"
+        if remaining:
+            reason += f"（分批执行，剩余 {remaining} 封）"
+        audit_id = audit(
+            "apply_rules", actor="user", tier="A", target_ids=updated_ids,
+            reason=reason, allowed=True, reversible=undo_payload is not None,
+            undo_payload=undo_payload,
+        )
+        return {
+            "ok": True,
+            "scanned": len(rows),
+            "updated": len(updated_ids),
+            "skipped_risky": skipped_risky,
+            "remaining": remaining,
+            "audit_id": audit_id,
+            "reversible": undo_payload is not None,
+        }
 
     return await asyncio.to_thread(_run_apply)
 

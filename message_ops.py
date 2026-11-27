@@ -44,9 +44,12 @@ def load_for_policy(conn, ids: list[int]) -> list[dict]:
     rows: list[dict] = []
     for chunk in chunk_ids(ids):
         ph = ",".join("?" * len(chunk))
-        rows.extend(dict(r) for r in conn.execute(
-            f"""SELECT id, category, bill_tier, has_attach, importance, sender_addr, unread, deleted_ts
-                FROM messages WHERE deleted_ts=0 AND id IN ({ph})""", chunk).fetchall())
+        sql = (
+            "SELECT id, category, bill_tier, has_attach, importance, "
+            f"sender_addr, unread, deleted_ts FROM messages "
+            f"WHERE deleted_ts=0 AND id IN ({ph})"
+        )
+        rows.extend(dict(r) for r in conn.execute(sql, chunk).fetchall())
     return rows
 
 
@@ -67,8 +70,11 @@ def register_flag_push(conn, ids: list[int], flag: int) -> list[int]:
     accounts: set[int] = set()
     for chunk in chunk_ids(ids):
         ph = ",".join("?" * len(chunk))
-        accounts.update(int(r["account_id"]) for r in conn.execute(
-            f"SELECT DISTINCT account_id FROM messages WHERE id IN ({ph})", chunk).fetchall())
+        rows_acc = conn.execute(
+            f"SELECT DISTINCT account_id FROM messages WHERE id IN ({ph})",
+            chunk,
+        ).fetchall()
+        accounts.update(int(r["account_id"]) for r in rows_acc)
     return sorted(accounts)
 
 
@@ -140,7 +146,7 @@ def record_action(action: str, *, actor: str, ids: list[int], reason: str,
                   undo_payload: dict | None, allowed: bool | None = None) -> int:
     """写一条动作审计，返回审计 id。
 
-    tier 取 policy.ACTION_TIER.get(action, "C")；reversible 取 undo_payload is not None；
+    tier 取 policy.ACTION_TIER.get(action, "C")；reversible 取决于 undo_payload；
     allowed 没传时取 bool(ids)。
     """
     if allowed is None:
@@ -167,6 +173,122 @@ def _payload_opt(payload: dict, key: str):
     return payload[key] if key in payload else None
 
 
+def _restore_category_item(conn, item: dict) -> int:
+    mid = item.get("id")
+    prev_cat = item.get("category")
+    if not (mid and prev_cat):
+        return 0
+    return conn.execute(
+        """UPDATE messages
+           SET category=?, otp_code=COALESCE(?, otp_code), importance=?,
+               confidence=COALESCE(?, confidence),
+               needs_review=COALESCE(?, needs_review),
+               governance_source=?, governance_reason=?,
+               governance_version=COALESCE(?, governance_version),
+               governance_ministry=COALESCE(?, governance_ministry),
+               governance_action=COALESCE(?, governance_action),
+               governance_ts=COALESCE(?, governance_ts),
+               risk_level=COALESCE(?, risk_level),
+               risk_reasons=COALESCE(?, risk_reasons),
+               template_key=COALESCE(?, template_key),
+               bill_tier=?, bill_facets=COALESCE(?, bill_facets),
+               bill_tier_locked=?
+           WHERE id=?""",
+        (
+            prev_cat,
+            _payload_opt(item, "otp_code"),
+            int(item.get("importance") or 0),
+            _payload_opt(item, "confidence"),
+            _payload_opt(item, "needs_review"),
+            str(item.get("governance_source") or ""),
+            str(item.get("governance_reason") or ""),
+            _payload_opt(item, "governance_version"),
+            _payload_opt(item, "governance_ministry"),
+            _payload_opt(item, "governance_action"),
+            _payload_opt(item, "governance_ts"),
+            _payload_opt(item, "risk_level"),
+            _payload_opt(item, "risk_reasons"),
+            _payload_opt(item, "template_key"),
+            str(item.get("bill_tier") or ""),
+            _payload_opt(item, "bill_facets"),
+            int(item.get("bill_tier_locked") or 0),
+            int(mid),
+        ),
+    ).rowcount
+
+
+def _undo_created_rule(conn, created_rule: dict | None) -> dict:
+    """撤销单封纠偏时处理顺手新建的规则：未改动则连带删除，已改动或已删则保留并说明。"""
+    if not isinstance(created_rule, dict) or not created_rule.get("id"):
+        return {}
+    rid = int(created_rule["id"])
+    row = conn.execute(
+        "SELECT id, name, field, pattern, category, priority, enabled "
+        "FROM rules WHERE id=?",
+        (rid,),
+    ).fetchone()
+    if not row:
+        return {
+            "rule_deleted": False,
+            "rule_note": f"关联规则 #{rid} 此前已被删除，未重复处理",
+        }
+    unchanged = (
+        (row["name"] or "") == str(created_rule.get("name") or "")
+        and (row["field"] or "") == str(created_rule.get("field") or "")
+        and (row["pattern"] or "") == str(created_rule.get("pattern") or "")
+        and (row["category"] or "") == str(created_rule.get("category") or "")
+        and int(row["priority"] or 0) == int(created_rule.get("priority") or 0)
+        and int(row["enabled"] or 0) == int(created_rule.get("enabled") or 0)
+    )
+    if unchanged:
+        conn.execute("DELETE FROM rules WHERE id=?", (rid,))
+        return {
+            "rule_deleted": True,
+            "rule_note": f"已连带删除关联规则 #{rid}",
+        }
+    return {
+        "rule_deleted": False,
+        "rule_note": f"关联规则 #{rid} 此后已被编辑，予以保留",
+    }
+
+
+def undo_with_details(
+    conn, audit_row, *, push_read_state: bool
+) -> tuple[int, list[int], dict]:
+    """按审计记录里的撤销载荷恢复状态，返回 (恢复封数, 待推送已读账户 id, 附加说明)。"""
+    payload = json.loads(audit_row["undo_payload"])
+    restored = 0
+    push_accounts: list[int] = []
+    meta: dict = {}
+    if audit_row["action"] == "soft_delete":
+        ids = payload.get("ids", [])[:2000]
+        for chunk in chunk_ids(ids):
+            ph = ",".join("?" * len(chunk))
+            restored += conn.execute(
+                f"UPDATE messages SET deleted_ts=0 WHERE id IN ({ph})", chunk).rowcount
+    elif audit_row["action"] in ("read", "unread"):
+        raw_unread = payload.get("unread") or {}
+        pairs = [(int(mid), int(prev)) for mid, prev in raw_unread.items()]
+        for mid, prev in pairs:
+            restored += conn.execute(
+                "UPDATE messages SET unread=? WHERE id=?", (prev, mid)).rowcount
+        if pairs and push_read_state:
+            # 撤销把已读状态改了回来：按恢复后的状态登记待推送
+            # （恢复成未读就标 -1，恢复成已读就标 1）
+            for group, flag in (([mid for mid, prev in pairs if not prev], 1),
+                                ([mid for mid, prev in pairs if prev], -1)):
+                push_accounts += register_flag_push(conn, group, flag)
+    elif audit_row["action"] == "change_category":
+        restored += _restore_category_item(conn, payload)
+        meta = _undo_created_rule(conn, payload.get("created_rule"))
+    elif audit_row["action"] in ("batch_category", "apply_rules"):
+        for item in (payload.get("items") or [])[:SQL_CHUNK]:
+            if isinstance(item, dict):
+                restored += _restore_category_item(conn, item)
+    conn.execute("UPDATE audit_log SET undone=1 WHERE id=?", (audit_row["id"],))
+    return restored, push_accounts, meta
+
+
 def undo(conn, audit_row, *, push_read_state: bool) -> tuple[int, list[int]]:
     """按审计记录里的撤销载荷恢复状态，并把这条审计标为已撤销。
 
@@ -175,106 +297,6 @@ def undo(conn, audit_row, *, push_read_state: bool) -> tuple[int, list[int]]:
     push_read_state 为真时，撤销已读 / 未读会按恢复后的状态登记待推送
     （恢复成已读的登记 1，恢复成未读的登记 -1，与现有代码相同）。
     """
-    payload = json.loads(audit_row["undo_payload"])
-    restored = 0
-    push_accounts: list[int] = []
-    if audit_row["action"] == "soft_delete":
-        ids = payload.get("ids", [])[:2000]
-        for chunk in chunk_ids(ids):
-            ph = ",".join("?" * len(chunk))
-            restored += conn.execute(
-                f"UPDATE messages SET deleted_ts=0 WHERE id IN ({ph})", chunk).rowcount
-    elif audit_row["action"] in ("read", "unread"):
-        pairs = [(int(mid), int(prev)) for mid, prev in (payload.get("unread") or {}).items()]
-        for mid, prev in pairs:
-            restored += conn.execute(
-                "UPDATE messages SET unread=? WHERE id=?", (prev, mid)).rowcount
-        if pairs and push_read_state:
-            # 撤销把已读状态改了回来：按恢复后的状态登记待推送
-            # （恢复成未读就标 -1，恢复成已读就标 1）
-            for group, flag in (([mid for mid, prev in pairs if not prev], 1),
-                               ([mid for mid, prev in pairs if prev], -1)):
-                push_accounts += register_flag_push(conn, group, flag)
-    elif audit_row["action"] == "change_category":
-        prev_cat = payload.get("category")
-        mid = payload.get("id")
-        if mid and prev_cat:
-            restored += conn.execute(
-                """UPDATE messages
-                   SET category=?, importance=?,
-                       confidence=COALESCE(?, confidence),
-                       needs_review=COALESCE(?, needs_review),
-                       governance_source=?, governance_reason=?,
-                       governance_version=COALESCE(?, governance_version),
-                       governance_ministry=COALESCE(?, governance_ministry),
-                       governance_action=COALESCE(?, governance_action),
-                       governance_ts=COALESCE(?, governance_ts),
-                       risk_level=COALESCE(?, risk_level),
-                       risk_reasons=COALESCE(?, risk_reasons),
-                       template_key=COALESCE(?, template_key),
-                       bill_tier=?, bill_facets=COALESCE(?, bill_facets),
-                       bill_tier_locked=?
-                   WHERE id=?""",
-                (
-                    prev_cat,
-                    int(payload.get("importance") or 0),
-                    _payload_opt(payload, "confidence"),
-                    _payload_opt(payload, "needs_review"),
-                    str(payload.get("governance_source") or ""),
-                    str(payload.get("governance_reason") or ""),
-                    _payload_opt(payload, "governance_version"),
-                    _payload_opt(payload, "governance_ministry"),
-                    _payload_opt(payload, "governance_action"),
-                    _payload_opt(payload, "governance_ts"),
-                    _payload_opt(payload, "risk_level"),
-                    _payload_opt(payload, "risk_reasons"),
-                    _payload_opt(payload, "template_key"),
-                    str(payload.get("bill_tier") or ""),
-                    _payload_opt(payload, "bill_facets"),
-                    int(payload.get("bill_tier_locked") or 0),
-                    int(mid),
-                ),
-            ).rowcount
-    elif audit_row["action"] == "batch_category":
-        for item in (payload.get("items") or [])[:500]:
-            mid = item.get("id")
-            prev_cat = item.get("category")
-            if mid and prev_cat:
-                restored += conn.execute(
-                    """UPDATE messages
-                       SET category=?, importance=?,
-                           confidence=COALESCE(?, confidence),
-                           needs_review=COALESCE(?, needs_review),
-                           governance_source=?, governance_reason=?,
-                           governance_version=COALESCE(?, governance_version),
-                           governance_ministry=COALESCE(?, governance_ministry),
-                           governance_action=COALESCE(?, governance_action),
-                           governance_ts=COALESCE(?, governance_ts),
-                           risk_level=COALESCE(?, risk_level),
-                           risk_reasons=COALESCE(?, risk_reasons),
-                           template_key=COALESCE(?, template_key),
-                           bill_tier=?, bill_facets=COALESCE(?, bill_facets),
-                           bill_tier_locked=?
-                       WHERE id=?""",
-                    (
-                        prev_cat,
-                        int(item.get("importance") or 0),
-                        _payload_opt(item, "confidence"),
-                        _payload_opt(item, "needs_review"),
-                        str(item.get("governance_source") or ""),
-                        str(item.get("governance_reason") or ""),
-                        _payload_opt(item, "governance_version"),
-                        _payload_opt(item, "governance_ministry"),
-                        _payload_opt(item, "governance_action"),
-                        _payload_opt(item, "governance_ts"),
-                        _payload_opt(item, "risk_level"),
-                        _payload_opt(item, "risk_reasons"),
-                        _payload_opt(item, "template_key"),
-                        str(item.get("bill_tier") or ""),
-                        _payload_opt(item, "bill_facets"),
-                        int(item.get("bill_tier_locked") or 0),
-                        int(mid),
-                    ),
-                ).rowcount
-    conn.execute("UPDATE audit_log SET undone=1 WHERE id=?", (audit_row["id"],))
+    restored, push_accounts, _meta = undo_with_details(
+        conn, audit_row, push_read_state=push_read_state)
     return restored, push_accounts

@@ -187,7 +187,7 @@ private fun normalizeAccountBody(body: AccountBody) {
     val detected = detect(normalizedEmail)
     if (requested == "auto") {
         requested = detected
-    } else if (detected != "custom" && requested != detected) {
+    } else if (requested != "custom" && detected != "custom" && requested != detected) {
         val label = get(detected)?.label ?: detected
         throw ApiException(
             400,
@@ -685,6 +685,11 @@ internal fun LocalApi.updateMessageCategoryRoute(call: Call): JsonElement {
     val prevCategory = row.str("category") ?: ""
     val prevRiskLevel = row.str("risk_level") ?: ""
     val prevRiskReasons = row.str("risk_reasons") ?: ""
+    if ((prevRiskLevel in PROTECTED_RISK_LEVELS || prevCategory == "可疑") &&
+        newCat != "可疑" && !clearRisk
+    ) {
+        throw ApiException(400, "中高风险或「可疑」邮件修改分类前，请先勾选「清除风险标记」")
+    }
     val newRisk = if (clearRisk && newCat != "可疑") "none" else prevRiskLevel.ifEmpty { "none" }
     val newRiskReasons = if (clearRisk && newCat != "可疑") "" else prevRiskReasons
     val prevTemplateKey = row.str("template_key") ?: ""
@@ -719,7 +724,9 @@ internal fun LocalApi.updateMessageCategoryRoute(call: Call): JsonElement {
     }
 
     var reason = "用户手动修正分类：「$prevCategory」→「$newCat」"
-    if (clearRisk && prevRiskLevel.isNotEmpty() && prevRiskLevel != "none") {
+    if (clearRisk && newCat != "可疑" &&
+        ((prevRiskLevel.isNotEmpty() && prevRiskLevel != "none") || prevCategory == "可疑")
+    ) {
         reason += "（已确认非风险邮件）"
     }
     db.transaction {
@@ -826,20 +833,29 @@ internal fun LocalApi.undoActionRoute(call: Call): JsonElement {
     }
     // 撤销的 SQL 全部在 MessageOps.undo 里，事务边界仍由这里掌握（与 Python 的一次 commit 对应）
     val undone = db.transaction {
-        MessageOps.undo(db, row, payload, pushReadState = readStateSyncEnabled())
+        MessageOps.undoWithDetails(db, row, payload, pushReadState = readStateSyncEnabled())
     }
-    val restored = undone.first
-    for (accountId in undone.second.distinct().sorted()) {
+    val restored = undone.restored
+    for (accountId in undone.pushAccounts.distinct().sorted()) {
         sync.triggerAccount(accountId)
+    }
+    var undoReason = "撤销审计 #$auditId（${row.str("action") ?: ""}），恢复 $restored 封"
+    if (!undone.ruleNote.isNullOrEmpty()) {
+        undoReason += "；${undone.ruleNote}"
     }
     db.audit(
         "undo",
         actor = "user",
         tier = "A",
         targetIds = listOf(auditId),
-        reason = "撤销审计 #$auditId（${row.str("action") ?: ""}），恢复 $restored 封",
+        reason = undoReason,
     )
-    return jsonOf(linkedMapOf<String, Any?>("ok" to true, "restored" to restored))
+    val response = linkedMapOf<String, Any?>("ok" to true, "restored" to restored)
+    if (undone.ruleDeleted != null && undone.ruleNote != null) {
+        response["rule_deleted"] = undone.ruleDeleted
+        response["rule_note"] = undone.ruleNote
+    }
+    return jsonOf(response)
 }
 
 // ---------------- 治理 ----------------
@@ -1019,6 +1035,9 @@ private const val DEFAULT_ACCOUNT_COLOR = "#38bdf8"
 
 /** `accounts.auth_type` 的授权码分支。 */
 private const val AUTH_TYPE_PASSWORD = "password"
+
+/** 单封与批量改分类需要显式确认的中高风险级别。 */
+internal val PROTECTED_RISK_LEVELS = setOf("medium", "high")
 
 /** 「连接测试失败」里原始说明最多保留多少字，对应 `str(exc)[:150]`。 */
 private const val PROBE_ERROR_CHARS = 150

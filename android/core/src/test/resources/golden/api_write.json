@@ -531,6 +531,53 @@
    "args": {
     "body": {
      "color": "#38bdf8",
+     "email": "corp@zoho.com",
+     "enabled": true,
+     "imap_host": "imappro.zoho.com",
+     "imap_port": 993,
+     "name": "",
+     "poll_interval": 300,
+     "provider": "custom",
+     "secret": "p"
+    },
+    "method": "POST",
+    "path": "/api/accounts",
+    "stubs": {
+     "probe": "ok"
+    }
+   },
+   "expected": {
+    "calls": [
+     {
+      "auth_type": "password",
+      "credential_set": true,
+      "email": "corp@zoho.com",
+      "host": "imappro.zoho.com",
+      "kind": "probe",
+      "port": 993,
+      "provider": "custom"
+     },
+     {
+      "id": 9,
+      "kind": "trigger"
+     }
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "id": 9,
+     "ok": true
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "account_create_known_domain_custom_override"
+  },
+  {
+   "args": {
+    "body": {
+     "color": "#38bdf8",
      "email": "who@example.com",
      "enabled": true,
      "imap_host": "",
@@ -1448,7 +1495,8 @@
        5,
        6,
        7,
-       8
+       8,
+       9
       ],
       "kind": "trigger_all"
      }
@@ -2502,6 +2550,24 @@
       "provider": "163",
       "secret_set": true,
       "uidvalidity": 0
+     },
+     {
+      "auth_type": "password",
+      "color": "#38bdf8",
+      "created_ts": 1792468800.0,
+      "email": "corp@zoho.com",
+      "enabled": 1,
+      "id": 9,
+      "imap_host": "imappro.zoho.com",
+      "imap_port": 993,
+      "last_error": "",
+      "last_uid": 0,
+      "name": "corp@zoho.com",
+      "oauth_expires": 0.0,
+      "poll_interval": 300,
+      "provider": "custom",
+      "secret_set": true,
+      "uidvalidity": 0
      }
     ],
     "audit": [
@@ -3434,6 +3500,24 @@
       "oauth_expires": 0.0,
       "poll_interval": 300,
       "provider": "163",
+      "secret_set": true,
+      "uidvalidity": 0
+     },
+     {
+      "auth_type": "password",
+      "color": "#38bdf8",
+      "created_ts": 1792468800.0,
+      "email": "corp@zoho.com",
+      "enabled": 1,
+      "id": 9,
+      "imap_host": "imappro.zoho.com",
+      "imap_port": 993,
+      "last_error": "",
+      "last_uid": 0,
+      "name": "corp@zoho.com",
+      "oauth_expires": 0.0,
+      "poll_interval": 300,
+      "provider": "custom",
       "secret_set": true,
       "uidvalidity": 0
      }
@@ -4978,6 +5062,24 @@
       "provider": "163",
       "secret_set": true,
       "uidvalidity": 0
+     },
+     {
+      "auth_type": "password",
+      "color": "#38bdf8",
+      "created_ts": 1792468800.0,
+      "email": "corp@zoho.com",
+      "enabled": 1,
+      "id": 9,
+      "imap_host": "imappro.zoho.com",
+      "imap_port": 993,
+      "last_error": "",
+      "last_uid": 0,
+      "name": "corp@zoho.com",
+      "oauth_expires": 0.0,
+      "poll_interval": 300,
+      "provider": "custom",
+      "secret_set": true,
+      "uidvalidity": 0
      }
     ],
     "audit": [
@@ -6094,6 +6196,24 @@
       "provider": "163",
       "secret_set": true,
       "uidvalidity": 0
+     },
+     {
+      "auth_type": "password",
+      "color": "#38bdf8",
+      "created_ts": 1792468800.0,
+      "email": "corp@zoho.com",
+      "enabled": 1,
+      "id": 9,
+      "imap_host": "imappro.zoho.com",
+      "imap_port": 993,
+      "last_error": "",
+      "last_uid": 0,
+      "name": "corp@zoho.com",
+      "oauth_expires": 0.0,
+      "poll_interval": 300,
+      "provider": "custom",
+      "secret_set": true,
+      "uidvalidity": 0
      }
     ],
     "audit": [
@@ -7084,19 +7204,42 @@
      "content-type": "application/json"
     },
     "json": {
+     "detail": "中高风险或「可疑」邮件修改分类前，请先勾选「清除风险标记」"
+    },
+    "status": 400
+   },
+   "fn": "request",
+   "id": "category_risky_requires_clear_risk"
+  },
+  {
+   "args": {
+    "body": {
+     "category": "重要",
+     "clear_risk": false
+    },
+    "method": "POST",
+    "path": "/api/messages/1/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
      "audit_id": 33,
      "bill_tier": "",
-     "category": "安全",
-     "display_category": "安全",
-     "id": 2,
+     "category": "重要",
+     "display_category": "重要",
+     "id": 1,
      "ok": true,
-     "risk_level": "medium",
+     "risk_level": "none",
      "rule_id": 0
     },
     "status": 200
    },
    "fn": "request",
-   "id": "category_keep_risk"
+   "id": "category_non_risky_no_clear_needed"
   },
   {
    "args": {
@@ -7509,6 +7652,24 @@
       "provider": "163",
       "secret_set": true,
       "uidvalidity": 0
+     },
+     {
+      "auth_type": "password",
+      "color": "#38bdf8",
+      "created_ts": 1792468800.0,
+      "email": "corp@zoho.com",
+      "enabled": 1,
+      "id": 9,
+      "imap_host": "imappro.zoho.com",
+      "imap_port": 993,
+      "last_error": "",
+      "last_uid": 0,
+      "name": "corp@zoho.com",
+      "oauth_expires": 0.0,
+      "poll_interval": 300,
+      "provider": "custom",
+      "secret_set": true,
+      "uidvalidity": 0
      }
     ],
     "audit": [
@@ -8077,7 +8238,7 @@
       "actor": "user",
       "allowed": 1,
       "id": 32,
-      "reason": "用户手动修正分类：「通知」→「可疑」（已确认非风险邮件）",
+      "reason": "用户手动修正分类：「通知」→「可疑」",
       "reversible": 1,
       "target_count": 1,
       "target_ids": [
@@ -8111,7 +8272,41 @@
       "actor": "user",
       "allowed": 1,
       "id": 33,
-      "reason": "用户手动修正分类：「可疑」→「安全」",
+      "reason": "用户手动修正分类：「通知」→「重要」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       1
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {},
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "通知",
+       "confidence": 0.9,
+       "governance_action": "label_only",
+       "governance_ministry": "礼部",
+       "governance_reason": "本地规则确定为「通知」",
+       "governance_source": "rules",
+       "governance_ts": 1792468800.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 1,
+       "importance": 1,
+       "needs_review": 0,
+       "risk_level": "none",
+       "risk_reasons": "",
+       "template_key": ""
+      },
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 34,
+      "reason": "用户手动修正分类：「可疑」→「重要」（已确认非风险邮件）",
       "reversible": 1,
       "target_count": 1,
       "target_ids": [
@@ -8127,41 +8322,7 @@
        "confidence": 1.0,
        "governance_action": "label_only",
        "governance_ministry": "刑部",
-       "governance_reason": "用户手动修正分类：「通知」→「可疑」（已确认非风险邮件）",
-       "governance_source": "user",
-       "governance_ts": 1792468800.0,
-       "governance_version": "mailhub-three-six-v2",
-       "id": 2,
-       "importance": 5,
-       "needs_review": 0,
-       "risk_level": "medium",
-       "risk_reasons": "发件域名可疑",
-       "template_key": "corp.example|订阅周刊第 # 期"
-      },
-      "undone": 0
-     },
-     {
-      "action": "change_category",
-      "actor": "user",
-      "allowed": 1,
-      "id": 34,
-      "reason": "用户手动修正分类：「安全」→「重要」（已确认非风险邮件）",
-      "reversible": 1,
-      "target_count": 1,
-      "target_ids": [
-       2
-      ],
-      "tier": "A",
-      "ts": 1792468800.0,
-      "undo_payload": {
-       "bill_facets": {},
-       "bill_tier": "",
-       "bill_tier_locked": 0,
-       "category": "安全",
-       "confidence": 1.0,
-       "governance_action": "label_only",
-       "governance_ministry": "兵部",
-       "governance_reason": "用户手动修正分类：「可疑」→「安全」",
+       "governance_reason": "用户手动修正分类：「通知」→「可疑」",
        "governance_source": "user",
        "governance_ts": 1792468800.0,
        "governance_version": "mailhub-three-six-v2",
@@ -8195,7 +8356,7 @@
       "actor": "user",
       "allowed": 1,
       "id": 36,
-      "reason": "用户手动修正分类：「安全」→「重要」（已确认非风险邮件）",
+      "reason": "用户手动修正分类：「可疑」→「重要」（已确认非风险邮件）",
       "reversible": 1,
       "target_count": 1,
       "target_ids": [
@@ -8207,11 +8368,11 @@
        "bill_facets": {},
        "bill_tier": "",
        "bill_tier_locked": 0,
-       "category": "安全",
+       "category": "可疑",
        "confidence": 1.0,
        "governance_action": "label_only",
-       "governance_ministry": "兵部",
-       "governance_reason": "用户手动修正分类：「可疑」→「安全」",
+       "governance_ministry": "刑部",
+       "governance_reason": "用户手动修正分类：「通知」→「可疑」",
        "governance_source": "user",
        "governance_ts": 1792468800.0,
        "governance_version": "mailhub-three-six-v2",
@@ -8433,22 +8594,22 @@
       "bill_facets": {},
       "bill_tier": "",
       "bill_tier_locked": 0,
-      "category": "通知",
-      "confidence": 0.9,
+      "category": "重要",
+      "confidence": 1.0,
       "deleted_ts": 0.0,
       "flag_push": 0,
       "governance_action": "label_only",
-      "governance_ministry": "礼部",
-      "governance_reason": "本地规则确定为「通知」",
-      "governance_source": "rules",
+      "governance_ministry": "吏部",
+      "governance_reason": "用户手动修正分类：「通知」→「重要」",
+      "governance_source": "user",
       "governance_ts": 1792468800.0,
       "governance_version": "mailhub-three-six-v2",
       "id": 1,
-      "importance": 1,
+      "importance": 5,
       "needs_review": 0,
       "risk_level": "none",
       "risk_reasons": "",
-      "template_key": "",
+      "template_key": "corp.example|本月账单已出",
       "uid": 11,
       "unread": 1
      },
@@ -8463,7 +8624,7 @@
       "flag_push": 0,
       "governance_action": "label_only",
       "governance_ministry": "吏部",
-      "governance_reason": "用户手动修正分类：「安全」→「重要」（已确认非风险邮件）",
+      "governance_reason": "用户手动修正分类：「可疑」→「重要」（已确认非风险邮件）",
       "governance_source": "user",
       "governance_ts": 1792468800.0,
       "governance_version": "mailhub-three-six-v2",
@@ -8845,6 +9006,24 @@
       "provider": "163",
       "secret_set": true,
       "uidvalidity": 0
+     },
+     {
+      "auth_type": "password",
+      "color": "#38bdf8",
+      "created_ts": 1792468800.0,
+      "email": "corp@zoho.com",
+      "enabled": 1,
+      "id": 9,
+      "imap_host": "imappro.zoho.com",
+      "imap_port": 993,
+      "last_error": "",
+      "last_uid": 0,
+      "name": "corp@zoho.com",
+      "oauth_expires": 0.0,
+      "poll_interval": 300,
+      "provider": "custom",
+      "secret_set": true,
+      "uidvalidity": 0
      }
     ],
     "audit": [
@@ -9413,7 +9592,7 @@
       "actor": "user",
       "allowed": 1,
       "id": 32,
-      "reason": "用户手动修正分类：「通知」→「可疑」（已确认非风险邮件）",
+      "reason": "用户手动修正分类：「通知」→「可疑」",
       "reversible": 1,
       "target_count": 1,
       "target_ids": [
@@ -9447,7 +9626,41 @@
       "actor": "user",
       "allowed": 1,
       "id": 33,
-      "reason": "用户手动修正分类：「可疑」→「安全」",
+      "reason": "用户手动修正分类：「通知」→「重要」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       1
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {},
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "通知",
+       "confidence": 0.9,
+       "governance_action": "label_only",
+       "governance_ministry": "礼部",
+       "governance_reason": "本地规则确定为「通知」",
+       "governance_source": "rules",
+       "governance_ts": 1792468800.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 1,
+       "importance": 1,
+       "needs_review": 0,
+       "risk_level": "none",
+       "risk_reasons": "",
+       "template_key": ""
+      },
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 34,
+      "reason": "用户手动修正分类：「可疑」→「重要」（已确认非风险邮件）",
       "reversible": 1,
       "target_count": 1,
       "target_ids": [
@@ -9463,41 +9676,7 @@
        "confidence": 1.0,
        "governance_action": "label_only",
        "governance_ministry": "刑部",
-       "governance_reason": "用户手动修正分类：「通知」→「可疑」（已确认非风险邮件）",
-       "governance_source": "user",
-       "governance_ts": 1792468800.0,
-       "governance_version": "mailhub-three-six-v2",
-       "id": 2,
-       "importance": 5,
-       "needs_review": 0,
-       "risk_level": "medium",
-       "risk_reasons": "发件域名可疑",
-       "template_key": "corp.example|订阅周刊第 # 期"
-      },
-      "undone": 0
-     },
-     {
-      "action": "change_category",
-      "actor": "user",
-      "allowed": 1,
-      "id": 34,
-      "reason": "用户手动修正分类：「安全」→「重要」（已确认非风险邮件）",
-      "reversible": 1,
-      "target_count": 1,
-      "target_ids": [
-       2
-      ],
-      "tier": "A",
-      "ts": 1792468800.0,
-      "undo_payload": {
-       "bill_facets": {},
-       "bill_tier": "",
-       "bill_tier_locked": 0,
-       "category": "安全",
-       "confidence": 1.0,
-       "governance_action": "label_only",
-       "governance_ministry": "兵部",
-       "governance_reason": "用户手动修正分类：「可疑」→「安全」",
+       "governance_reason": "用户手动修正分类：「通知」→「可疑」",
        "governance_source": "user",
        "governance_ts": 1792468800.0,
        "governance_version": "mailhub-three-six-v2",
@@ -9531,7 +9710,7 @@
       "actor": "user",
       "allowed": 1,
       "id": 36,
-      "reason": "用户手动修正分类：「安全」→「重要」（已确认非风险邮件）",
+      "reason": "用户手动修正分类：「可疑」→「重要」（已确认非风险邮件）",
       "reversible": 1,
       "target_count": 1,
       "target_ids": [
@@ -9543,11 +9722,11 @@
        "bill_facets": {},
        "bill_tier": "",
        "bill_tier_locked": 0,
-       "category": "安全",
+       "category": "可疑",
        "confidence": 1.0,
        "governance_action": "label_only",
-       "governance_ministry": "兵部",
-       "governance_reason": "用户手动修正分类：「可疑」→「安全」",
+       "governance_ministry": "刑部",
+       "governance_reason": "用户手动修正分类：「通知」→「可疑」",
        "governance_source": "user",
        "governance_ts": 1792468800.0,
        "governance_version": "mailhub-three-six-v2",
@@ -9785,22 +9964,22 @@
       "bill_facets": {},
       "bill_tier": "",
       "bill_tier_locked": 0,
-      "category": "通知",
-      "confidence": 0.9,
+      "category": "重要",
+      "confidence": 1.0,
       "deleted_ts": 0.0,
       "flag_push": 0,
       "governance_action": "label_only",
-      "governance_ministry": "礼部",
-      "governance_reason": "本地规则确定为「通知」",
-      "governance_source": "rules",
+      "governance_ministry": "吏部",
+      "governance_reason": "用户手动修正分类：「通知」→「重要」",
+      "governance_source": "user",
       "governance_ts": 1792468800.0,
       "governance_version": "mailhub-three-six-v2",
       "id": 1,
-      "importance": 1,
+      "importance": 5,
       "needs_review": 0,
       "risk_level": "none",
       "risk_reasons": "",
-      "template_key": "",
+      "template_key": "corp.example|本月账单已出",
       "uid": 11,
       "unread": 1
      },
@@ -9815,7 +9994,7 @@
       "flag_push": 0,
       "governance_action": "label_only",
       "governance_ministry": "吏部",
-      "governance_reason": "用户手动修正分类：「安全」→「重要」（已确认非风险邮件）",
+      "governance_reason": "用户手动修正分类：「可疑」→「重要」（已确认非风险邮件）",
       "governance_source": "user",
       "governance_ts": 1792468800.0,
       "governance_version": "mailhub-three-six-v2",

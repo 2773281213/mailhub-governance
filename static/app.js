@@ -6,12 +6,15 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 let META = null;
 let inboxState = {
-  category: "", account: 0, unread: -1, hasAttach: -1, risk: "", q: "",
+  category: "", account: 0, unread: -1, hasAttach: -1, risk: "", attention: 0, q: "",
   page: 1, selected: new Set(), allMatching: false, total: 0, pageIds: [], focusIdx: -1,
 };
 let auditState = { offset: 0, limit: 30, action: "", allowed: -1 };
 let ruleEditId = 0;
 let otpTimer = null, statusTimer = null, syncPollTimer = null;
+let settingsDirty = false, activeView = "", lastRouteHash = "", suppressNextHash = false;
+let lastModalOpener = null, lastDrawerOpener = null;
+const accountTestErrors = new Map();
 
 /* ---------- 主题与基础设施 ---------- */
 
@@ -43,8 +46,13 @@ async function api(path, opts = {}) {
     ...opts,
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
-  if (res.status === 401) { showLogin(); throw new Error("未登录"); }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    if (path !== "/login") showLogin();
+    const err = new Error(data.detail || (path === "/login" ? "密码错误" : "未登录"));
+    err.status = 401;
+    throw err;
+  }
   if (!res.ok) {
     const err = new Error(data.detail || `请求失败 (${res.status})`);
     err.status = res.status;
@@ -369,11 +377,39 @@ function startSyncPolling() {
 
 /* ---------- 登录与全局按钮 ---------- */
 
+function detectBrowserLabel() {
+  const ua = navigator.userAgent || "";
+  if (/Edg\//.test(ua)) return "Web · Edge";
+  if (/Firefox\//.test(ua)) return "Web · Firefox";
+  if (/Chrome\//.test(ua)) return "Web · Chrome";
+  if (/Safari\//.test(ua)) return "Web · Safari";
+  return "Web 浏览器";
+}
+
+async function refreshInitialPasswordHint() {
+  const el = $("#login-init-hint");
+  if (!el) return;
+  try {
+    const h = await fetch("/api/health", { credentials: "same-origin" }).then(r => r.json());
+    if (h?.initial_password_pending) {
+      el.innerHTML = '首次启动已自动生成随机管理密码，保存在服务器数据目录下的 <code>initial-admin-password.txt</code>（登录后前往「设置 → 修改管理密码」更改后自动删除）。';
+      el.classList.remove("hidden");
+    } else {
+      el.textContent = "";
+      el.classList.add("hidden");
+    }
+  } catch (e) {
+    el.classList.add("hidden");
+  }
+}
+
 function showLogin() {
   clearInterval(syncPollTimer); syncPollTimer = null;
   clearInterval(otpTimer); otpTimer = null;
+  settingsDirty = false;
   $("#app").classList.add("hidden");
   $("#login-view").classList.remove("hidden");
+  refreshInitialPasswordHint();
   $("#login-password").focus();
 }
 
@@ -394,7 +430,10 @@ $("#login-form").addEventListener("submit", async ev => {
   ev.preventDefault();
   $("#login-error").textContent = "";
   try {
-    await api("/login", { method: "POST", body: { password: $("#login-password").value } });
+    await api("/login", {
+      method: "POST",
+      body: { password: $("#login-password").value, client: "web", device_name: detectBrowserLabel() },
+    });
     $("#login-password").value = "";
     boot();
   } catch (e) { $("#login-error").textContent = e.message; }
@@ -467,11 +506,32 @@ function moveInboxFocus(delta) {
   rows[next].scrollIntoView({ block: "nearest" });
 }
 
+function focusableIn(container) {
+  return $$('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])', container)
+    .filter(el => el.offsetParent !== null || el === document.activeElement);
+}
+
+function trapDialogFocus(ev, container) {
+  const items = focusableIn(container);
+  if (!items.length) { ev.preventDefault(); return; }
+  const first = items[0], last = items[items.length - 1];
+  const inside = container.contains(document.activeElement);
+  if (ev.shiftKey) {
+    if (!inside || document.activeElement === first) { ev.preventDefault(); last.focus(); }
+  } else if (!inside || document.activeElement === last) {
+    ev.preventDefault(); first.focus();
+  }
+}
+
 document.addEventListener("keydown", ev => {
   if (ev.key === "Escape") {
     if (!$("#modal-mask").classList.contains("hidden")) { closeModal(); return; }
     if (!$("#drawer").classList.contains("hidden")) { closeDrawer(); return; }
     return;
+  }
+  if (ev.key === "Tab") {
+    if (!$("#modal-mask").classList.contains("hidden")) { trapDialogFocus(ev, $("#modal")); return; }
+    if (!$("#drawer").classList.contains("hidden")) { trapDialogFocus(ev, $("#drawer")); return; }
   }
   if (ev.ctrlKey || ev.metaKey || ev.altKey || isTypingTarget(ev.target)) return;
   if ($("#app").classList.contains("hidden")) return;
@@ -511,12 +571,23 @@ const VIEWS = {
 };
 
 function route() {
+  if (suppressNextHash) { suppressNextHash = false; return; }
   const [rawName, queryStr] = (location.hash.replace("#/", "") || "dashboard").split("?");
   const view = VIEWS[rawName] ? rawName : "dashboard";
+  if (activeView === "settings" && view !== "settings" && settingsDirty) {
+    if (!confirm("设置页有未保存的更改，确认离开并放弃修改？")) {
+      suppressNextHash = true;
+      location.hash = lastRouteHash || "#/settings";
+      return;
+    }
+    settingsDirty = false;
+  }
   if (view === "safety" && queryStr) {
     const tab = new URLSearchParams(queryStr).get("tab");
     if (tab && ["risk", "trash", "audit", "sessions", "runs"].includes(tab)) safetyTab = tab;
   }
+  activeView = view;
+  lastRouteHash = location.hash || `#/${view}`;
   $$(".sidebar nav a").forEach(a => a.classList.toggle("active", a.dataset.view === view));
   $$(".view").forEach(v => v.classList.add("hidden"));
   $(`#view-${view}`).classList.remove("hidden");
@@ -524,6 +595,12 @@ function route() {
   VIEWS[view]();
 }
 window.addEventListener("hashchange", route);
+window.addEventListener("beforeunload", ev => {
+  if (activeView === "settings" && settingsDirty) {
+    ev.preventDefault();
+    ev.returnValue = "";
+  }
+});
 
 /* ---------- 分类色与原生 SVG 图表 ---------- */
 
@@ -553,7 +630,7 @@ function categoryQuery(value) {
 function jumpToInbox(patch = {}) {
   inboxState = {
     ...inboxState,
-    category: "", account: 0, unread: -1, hasAttach: -1, risk: "", q: "", page: 1, focusIdx: -1,
+    category: "", account: 0, unread: -1, hasAttach: -1, risk: "", attention: 0, q: "", page: 1, focusIdx: -1,
     ...patch,
   };
   if (location.hash === "#/inbox") renderInbox();
@@ -751,7 +828,7 @@ async function renderDashboard() {
       const j = card.dataset.jump;
       if (j === "otp") location.hash = "#/otp";
       else if (j === "unread") jumpToInbox({ unread: 1 });
-      else if (j === "important") jumpToInbox({ category: "重要", unread: 1 });
+      else if (j === "important") jumpToInbox({ attention: 1, unread: 1 });
       else jumpToInbox({});
     };
     card.addEventListener("click", go);
@@ -843,6 +920,7 @@ function updateBatchBar() {
   const bar = $("#batch-bar");
   if (!bar) return;
   const n = inboxState.allMatching ? inboxState.total : inboxState.selected.size;
+  bar.classList.toggle("has-selection", n > 0);
   $$("[data-batch]", bar).forEach(b => { b.disabled = !n; });
   const catBtn = $("#btn-batch-cat");
   if (catBtn) catBtn.disabled = !n;
@@ -865,7 +943,7 @@ function updateBatchBar() {
 
 function hasActiveInboxFilters() {
   return !!(inboxState.category || inboxState.account || inboxState.unread !== -1
-    || inboxState.hasAttach !== -1 || inboxState.risk || inboxState.q);
+    || inboxState.hasAttach !== -1 || inboxState.risk || inboxState.attention === 1 || inboxState.q);
 }
 
 async function renderInbox() {
@@ -879,12 +957,17 @@ async function renderInbox() {
     <h2>收件箱 <small style="color:var(--faint);font-size:12px">快捷键：/ 搜索 · j/k 移动 · Enter 打开 · ? 更多</small></h2>
     ${governanceCompactHtml(governanceStatus)}
     <div class="toolbar">
-      <div class="chips">${cats.map(c =>
-        `<button class="chip ${inboxState.category === c ? "active" : ""}" data-cat="${esc(c)}">${esc(c || "全部")}</button>`).join("")}
+      <div class="chips">${cats.map(c => {
+        const isActive = c === "" ? (!inboxState.category && inboxState.attention !== 1) : inboxState.category === c;
+        return `<button class="chip ${isActive ? "active" : ""}" data-cat="${esc(c)}">${esc(c || "全部")}</button>`;
+      }).join("")}
       </div>
       <div class="spacer"></div>
-      <button class="chip ${inboxState.hasAttach === 1 ? "active" : ""}" id="f-attach" title="仅看含附件邮件">📎 含附件</button>
-      <button class="chip chip-warn ${inboxState.risk === "any" ? "active" : ""}" id="f-risk" title="仅看检出风险的邮件">⚠ 有风险</button>
+      <div class="chips chips-quick">
+        <button class="chip ${inboxState.attention === 1 ? "active" : ""}" id="f-attention" title="重要、安全、可疑及高重要度邮件">⭐ 重要/安全</button>
+        <button class="chip ${inboxState.hasAttach === 1 ? "active" : ""}" id="f-attach" title="仅看含附件邮件">📎 含附件</button>
+        <button class="chip chip-warn ${inboxState.risk === "any" ? "active" : ""}" id="f-risk" title="仅看检出风险的邮件">⚠ 有风险</button>
+      </div>
       <select id="f-account" aria-label="按账户筛选"><option value="0">全部账户</option>
         ${accounts.map(a => `<option value="${a.id}" ${inboxState.account === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}
       </select>
@@ -917,8 +1000,13 @@ async function renderInbox() {
 
   bindGovernanceRun(el, renderInbox);
   $$(".chip[data-cat]", el).forEach(ch => ch.addEventListener("click", () => {
-    inboxState.category = ch.dataset.cat; inboxState.page = 1; renderInbox();
+    inboxState.category = ch.dataset.cat; inboxState.attention = 0; inboxState.page = 1; renderInbox();
   }));
+  $("#f-attention").addEventListener("click", () => {
+    inboxState.attention = inboxState.attention === 1 ? 0 : 1;
+    if (inboxState.attention === 1) inboxState.category = "";
+    inboxState.page = 1; renderInbox();
+  });
   $("#f-attach").addEventListener("click", () => {
     inboxState.hasAttach = inboxState.hasAttach === 1 ? -1 : 1; inboxState.page = 1; renderInbox();
   });
@@ -927,7 +1015,8 @@ async function renderInbox() {
   });
   $("#f-reset")?.addEventListener("click", () => {
     inboxState.category = ""; inboxState.account = 0; inboxState.unread = -1;
-    inboxState.hasAttach = -1; inboxState.risk = ""; inboxState.q = ""; inboxState.page = 1;
+    inboxState.hasAttach = -1; inboxState.risk = ""; inboxState.attention = 0;
+    inboxState.q = ""; inboxState.page = 1;
     renderInbox();
   });
   $("#f-account").addEventListener("change", ev => { inboxState.account = +ev.target.value; inboxState.page = 1; loadMails(); });
@@ -950,7 +1039,7 @@ async function renderInbox() {
 }
 
 function inboxFilterParams(extra = {}) {
-  return new URLSearchParams({
+  const params = {
     ...categoryQuery(inboxState.category),
     account: inboxState.account,
     unread: inboxState.unread,
@@ -958,7 +1047,9 @@ function inboxFilterParams(extra = {}) {
     risk: inboxState.risk,
     q: inboxState.q,
     ...extra,
-  });
+  };
+  if (inboxState.attention === 1) params.attention = 1;
+  return new URLSearchParams(params);
 }
 
 async function loadMails() {
@@ -1040,12 +1131,20 @@ async function doBatchCategory() {
   if (!ids.length) return;
   const category = $("#batch-cat").value;
   try {
-    let count = 0;
+    let count = 0, skipped = 0, skippedReason = "";
     for (let i = 0; i < ids.length; i += 500) {
       const r = await api("/messages/batch-category", { method: "POST", body: { ids: ids.slice(i, i + 500), category } });
       count += r.count || 0;
+      skipped += r.skipped || 0;
+      if (r.skipped_reason) skippedReason = r.skipped_reason;
     }
-    toast(`已将 ${count} 封邮件归类为「${category}」`);
+    if (skipped > 0 && count > 0) {
+      toast(`已将 ${count} 封邮件归类为「${category}」；跳过 ${skipped} 封（${skippedReason || "中高风险或可疑邮件"}）`, true);
+    } else if (skipped > 0 && count === 0) {
+      toast(`未修改分类：跳过 ${skipped} 封（${skippedReason || "中高风险或可疑邮件需逐封确认"}）`, true);
+    } else {
+      toast(`已将 ${count} 封邮件归类为「${category}」`);
+    }
     loadMails(); refreshBadge();
   } catch (e) { toast(e.message, true); }
 }
@@ -1083,6 +1182,10 @@ function cleanOtpDialog() {
 function closeDrawer() {
   $("#drawer").classList.add("hidden");
   $("#drawer-mask").classList.add("hidden");
+  if (lastDrawerOpener && lastDrawerOpener.isConnected) {
+    lastDrawerOpener.focus();
+  }
+  lastDrawerOpener = null;
   refreshBadge();
 }
 
@@ -1102,9 +1205,15 @@ function renderEvidenceChips(ev) {
 }
 
 async function openMail(id) {
+  const drawer = $("#drawer"), mask = $("#drawer-mask");
+  const wasHidden = drawer.classList.contains("hidden");
+  if (wasHidden) lastDrawerOpener = document.activeElement;
   let m;
   try { m = await api(`/messages/${id}`); } catch (e) { toast(e.message, true); return; }
-  const drawer = $("#drawer"), mask = $("#drawer-mask");
+  if (m.unread) {
+    $$(`.mail-row[data-id="${id}"]`).forEach(row => row.classList.remove("unread"));
+    refreshBadge();
+  }
   const spoofed = isSpoofedSenderName(m);
   const risky = isRiskyMessage(m);
   const srcLabel = SOURCE_LABELS[m.governance_source] || m.governance_source || "本地规则";
@@ -1142,7 +1251,7 @@ async function openMail(id) {
         <option value="sender">以后同发件人都归此类</option>
         ${senderDom ? `<option value="domain">以后 @${esc(senderDom)} 都归此类</option>` : ""}
       </select>` : ""}
-      ${m.risk_level && m.risk_level !== "none" ? `<label class="inline-chk"><input type="checkbox" id="d-clear-risk"> 确认非风险</label>` : ""}
+      ${(m.risk_level && m.risk_level !== "none") || m.category === "可疑" ? `<label class="inline-chk"><input type="checkbox" id="d-clear-risk"> 清除风险标记</label>` : ""}
       <button class="btn sm primary" id="d-fix-go">应用</button>
     </div>
     ${m.category === "账单" ? `<div class="d-bill-tier" id="d-bill-row">
@@ -1243,6 +1352,7 @@ async function openMail(id) {
   mask.onclick = closeDrawer;
   $("#d-close").addEventListener("click", closeDrawer);
   $("#d-copy-otp")?.addEventListener("click", () => copyText(m.otp_code));
+  if (wasHidden) $("#d-close")?.focus();
 
   $$("[data-bill-tier]", drawer).forEach(b => b.addEventListener("click", async () => {
     const tier = b.dataset.billTier;
@@ -1342,7 +1452,8 @@ async function renderAccounts() {
           <span>邮件 <b>${a.total}</b></span><span>未读 <b>${a.unread}</b></span>
           <span>上次同步 <b>${a.last_sync ? ago(a.last_sync) : "从未"}</b></span>
         </div>
-        ${a.last_error ? `<div class="err">⚠ ${esc(a.last_error)}${retryNote ? `<br><small>${esc(retryNote)}</small>` : ""}</div>` : ""}
+        ${a.last_error ? `<div class="err">⚠ ${esc(a.last_error)}${retryNote ? `<br><small>${esc(retryNote)}</small>` : ""}</div>`
+          : (accountTestErrors.get(a.id) ? `<div class="err">⚠ 本次测试连接失败：${esc(accountTestErrors.get(a.id))}</div>` : "")}
         ${a.auth_type === "oauth" && a.oauth_reauth_required ? `<div class="err">⚠ 授权已失效，需要重新登录该账户</div>` : ""}
         <div class="ops">
           <button class="btn sm" data-op="sync" data-id="${a.id}" ${!a.enabled ? "disabled" : ""}>↻ 同步</button>
@@ -1358,6 +1469,7 @@ async function renderAccounts() {
   $$("[data-op]", el).forEach(b => b.addEventListener("click", async () => {
     const id = +b.dataset.id, op = b.dataset.op;
     if (op === "sync") {
+      accountTestErrors.delete(id);
       await api(`/accounts/${id}/sync`, { method: "POST" });
       toast("已触发同步，正在拉取最新状态…");
       startSyncPolling();
@@ -1365,6 +1477,8 @@ async function renderAccounts() {
     if (op === "test") {
       b.disabled = true; b.textContent = "测试中…";
       const r = await api(`/accounts/${id}/test`, { method: "POST" }).catch(e => ({ ok: false, msg: e.message }));
+      if (r.ok) accountTestErrors.delete(id);
+      else accountTestErrors.set(id, r.msg || "连接测试失败");
       toast(r.ok ? "✓ 连接正常" : r.msg, !r.ok); renderAccounts();
     }
     if (op === "edit" || op === "reauth") accountModal(accounts.find(x => x.id === id));
@@ -1770,6 +1884,11 @@ async function paintTrash(box) {
   $$("[data-restore]", box).forEach(b => b.addEventListener("click", () => restore([+b.dataset.restore])));
 }
 
+function formatAuditReason(reason) {
+  return String(reason || "").replace(/[（(]([a-z_]+)[）)]/g, (m, code) =>
+    ACTION_LABELS[code] ? `（${ACTION_LABELS[code]}）` : m);
+}
+
 async function paintAudit(box) {
   const params = new URLSearchParams({
     limit: auditState.limit, offset: auditState.offset,
@@ -1800,7 +1919,7 @@ async function paintAudit(box) {
         <span class="act">${esc(ACTION_LABELS[a.action] || a.action)}</span>
         <span class="who">${esc(ACTOR_LABELS[a.actor] || a.actor)}</span>
         <span class="cnt">${a.target_count} 封</span>
-        <span class="why">${a.allowed ? "" : "已拦截 · "}${esc(a.reason || "")}</span>
+        <span class="why">${a.allowed ? "" : "已拦截 · "}${esc(formatAuditReason(a.reason))}</span>
         <span class="m-time" title="${esc(fmtDateTime(a.ts))}">${fmtTime(a.ts)}</span>
         ${a.reversible && !a.undone
           ? `<button class="btn sm" data-undo="${a.id}">撤销</button>`
@@ -1819,7 +1938,8 @@ async function paintAudit(box) {
   $$("[data-undo]", box).forEach(b => b.addEventListener("click", async () => {
     try {
       const r = await api(`/audit/${b.dataset.undo}/undo`, { method: "POST" });
-      toast(`已撤销，恢复 ${r.restored} 封`); paintAudit(box); refreshBadge();
+      toast(`已撤销，恢复 ${r.restored} 封` + (r.rule_note ? `（${r.rule_note}）` : ""));
+      paintAudit(box); refreshBadge();
     } catch (e) { toast(e.message, true); }
   }));
 }
@@ -1841,7 +1961,7 @@ async function paintSessions(box) {
             <span class="badge ${s.client === "android" ? "cat-订阅" : "cat-通知"}">${s.client === "android" ? "Android" : "Web"}</span>
             ${s.current ? `<span class="badge cat-重要">当前设备</span>` : ""}
           </div>
-          <div class="s-meta">会话 ID: <code>${esc(s.id)}</code> · 登录于 ${esc(fmtDateTime(s.created_ts))} · 最近活跃 ${ago(s.last_seen_ts || s.created_ts)} · 有效期至 ${esc(fmtTime(s.expires_ts))}</div>
+          <div class="s-meta">会话 ID: <code>${esc(s.id)}</code> · 登录于 ${esc(fmtDateTime(s.created_ts))} · 最近活跃 ${ago(s.last_seen_ts || s.created_ts)} · 有效期至 ${esc(fmtDateTime(s.expires_ts))}</div>
         </div>
         ${s.current ? `<span class="faint" style="font-size:12px">当前会话</span>`
           : `<button class="btn sm danger" data-sess-del="${esc(s.id)}">吊销</button>`}
@@ -1916,8 +2036,30 @@ function saveSettingsOpen() {
   try { localStorage.setItem(SETTINGS_OPEN_KEY, JSON.stringify([...settingsOpen])); } catch (e) {}
 }
 
+function inferRuleEditState(pattern) {
+  const raw = String(pattern || "");
+  if (!raw) return { mode: "contains", text: "" };
+  let out = "";
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === "\\") {
+      if (i + 1 >= raw.length) return { mode: "regex", text: raw };
+      const next = raw[i + 1];
+      if (/[a-zA-Z0-9]/.test(next)) return { mode: "regex", text: raw };
+      out += next;
+      i++;
+    } else if ("()[]{}?*+-|^$.".includes(ch)) {
+      return { mode: "regex", text: raw };
+    } else {
+      out += ch;
+    }
+  }
+  return { mode: "contains", text: out };
+}
+
 function renderRulesSectionHtml(rules) {
   const editing = rules.find(r => r.id === ruleEditId) || null;
+  const editState = editing ? inferRuleEditState(editing.pattern) : { mode: "contains", text: "" };
   return `
     <div class="provider-help" style="margin-bottom:10px">
       自定义规则优先级高于内置规则（数字越小越先匹配）。不确定写法是否正确？先点「预览命中」查看会匹配当前收件箱里的哪些邮件，确认无误再保存。
@@ -1945,15 +2087,15 @@ function renderRulesSectionHtml(rules) {
           <option value="body" ${editing?.field === "body" ? "selected" : ""}>正文</option>
         </select>
         <select id="r-mode" aria-label="匹配方式">
-          <option value="contains" ${!editing ? "selected" : ""}>包含关键词（自动转义）</option>
-          <option value="regex" ${editing ? "selected" : ""}>正则表达式</option>
+          <option value="contains" ${editState.mode === "contains" ? "selected" : ""}>包含关键词（自动转义）</option>
+          <option value="regex" ${editState.mode === "regex" ? "selected" : ""}>正则表达式</option>
         </select>
         <select id="r-cat" aria-label="目标分类">${(META.categories || []).map(c =>
           `<option value="${esc(c)}" ${editing?.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
         <input id="r-prio" type="number" min="1" max="10000" value="${editing?.priority ?? 100}" title="优先级（数字越小越优先）" placeholder="优先级">
       </div>
       <div class="rule-editor-ops">
-        <input id="r-pattern" placeholder="关键词或正则，如 @github.com 或 发票|报销" value="${esc(editing?.pattern || "")}" style="flex:1;min-width:200px">
+        <input id="r-pattern" placeholder="关键词或正则，如 @github.com 或 发票|报销" value="${esc(editState.text)}" style="flex:1;min-width:200px">
         <button class="btn sm" id="r-preview">预览命中</button>
         <button class="btn sm primary" id="r-add">${editing ? "保存修改" : "添加规则"}</button>
         ${editing ? `<button class="btn sm" id="r-cancel-edit">取消编辑</button>` : ""}
@@ -1966,6 +2108,7 @@ function renderRulesSectionHtml(rules) {
 }
 
 async function renderSettings() {
+  settingsDirty = false;
   const el = $("#view-settings");
   let s, rules;
   try { [s, rules] = await Promise.all([api("/settings"), api("/rules")]); }
@@ -2173,6 +2316,7 @@ async function renderSettings() {
   // 监听除规则编辑器外的所有设置输入，提示有未保存修改
   const markDirty = ev => {
     if (ev.target.closest("#rules-sec-body")) return;
+    settingsDirty = true;
     $("#settings-save-bar")?.classList.add("dirty");
     $("#settings-dirty-hint")?.classList.remove("hidden");
   };
@@ -2226,7 +2370,7 @@ async function renderSettings() {
     if ($("#s-onepush-clear")?.checked) body.clear_notify_onepush = true;
     const oldP = $("#s-old-pwd").value, newP = $("#s-new-pwd").value;
     if (newP) { body.old_password = oldP; body.new_password = newP; }
-    try { await api("/settings", { method: "PUT", body }); toast("设置已保存"); renderSettings(); }
+    try { await api("/settings", { method: "PUT", body }); settingsDirty = false; toast("设置已保存"); renderSettings(); }
     catch (e) { toast(e.message, true); }
   });
 
@@ -2345,14 +2489,15 @@ async function renderSettings() {
         });
         out.innerHTML = `<div class="rule-preview-box">
           <div style="margin-bottom:6px">
-            扫描最近 <b>${res.scanned}</b> 封邮件，命中 <b>${res.matched}</b> 封，其中 <b>${res.would_change}</b> 封分类将变更。
+            扫描最近 <b>${res.scanned}</b> 封邮件，命中 <b>${res.matched}</b> 封，其中 <b>${res.would_change}</b> 封分类将变更${res.skipped_risky ? `，<span class="badge risk-high">跳过 ${res.skipped_risky} 封中高风险/可疑邮件</span>` : ""}。
             <span class="faint">（实际正则：<code>${esc(res.regex)}</code>）</span>
           </div>
           ${res.samples.length ? res.samples.map(sp => `
             <div class="rule-sample-row">
               <span class="badge cat-${esc(sp.current_category)}">${esc(sp.current_category)}</span>
-              <span>→</span>
-              <span class="badge cat-${esc(sp.target_category)}">${esc(sp.target_category)}</span>
+              ${sp.skipped_risky
+                ? `<span class="badge risk-medium">风险保护不自动覆盖</span>`
+                : `<span>→</span><span class="badge cat-${esc(sp.target_category)}">${esc(sp.target_category)}</span>`}
               <span class="subj" title="${esc(sp.subject)}">${esc(sp.subject)}</span>
               <span class="from">${esc(sp.sender_addr)}</span>
             </div>`).join("") : `<div class="faint">当前收件箱暂无匹配样本，保存后会对新邮件生效。</div>`}
@@ -2386,13 +2531,26 @@ async function renderSettings() {
         renderSettings();
       } catch (e) { toast(e.message, true); }
     });
+    const runApplyRules = async (batch = false) => {
+      const r = await api("/rules/apply", { method: "POST", body: { batch } });
+      let msg = `规则已应用：扫描 ${r.scanned} 封，更新 ${r.updated} 封`;
+      if (r.skipped_risky) msg += `（跳过 ${r.skipped_risky} 封风险/可疑邮件）`;
+      if (r.remaining) msg += `；剩余 ${r.remaining} 封可继续分批应用`;
+      else if (r.reversible) msg += "（可在安全中心撤销）";
+      toast(msg);
+      refreshBadge();
+    };
     $("#r-apply-all")?.addEventListener("click", async ev => {
       ev.target.disabled = true; ev.target.textContent = "应用中…";
       try {
-        const r = await api("/rules/apply", { method: "POST" });
-        toast(`规则已应用：扫描 ${r.scanned} 封，更新 ${r.updated} 封`);
-        refreshBadge();
-      } catch (e) { toast(e.message, true); }
+        await runApplyRules(false);
+      } catch (e) {
+        if (e.status === 409 && confirm(`${e.message}\n\n是否立即分批应用前 500 封（每批均可独立撤销）？`)) {
+          try { await runApplyRules(true); } catch (e2) { toast(e2.message, true); }
+        } else {
+          toast(e.message, true);
+        }
+      }
       ev.target.disabled = false; ev.target.textContent = "立即将启用规则应用到现有邮件";
     });
   };
@@ -2444,12 +2602,22 @@ async function loadDeployStatus() {
 /* ---------- 弹窗 ---------- */
 
 function openModal(html) {
-  $("#modal").innerHTML = html;
+  if ($("#modal-mask").classList.contains("hidden")) {
+    lastModalOpener = document.activeElement;
+  }
+  const modal = $("#modal");
+  modal.innerHTML = html;
   $("#modal-mask").classList.remove("hidden");
+  const first = focusableIn(modal)[0];
+  if (first) first.focus();
 }
 function closeModal() {
   $("#modal-mask").classList.add("hidden");
   $("#modal").innerHTML = "";
+  if (lastModalOpener && lastModalOpener.isConnected) {
+    lastModalOpener.focus();
+  }
+  lastModalOpener = null;
 }
 $("#modal-mask").addEventListener("click", ev => { if (ev.target.id === "modal-mask") closeModal(); });
 

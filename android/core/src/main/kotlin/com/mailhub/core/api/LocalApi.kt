@@ -496,6 +496,9 @@ class LocalApi(
             billTier = query.str("bill_tier"),
             // 没有关键词时不碰 FTS 可用性探测（与 Python 的 `if q:` 一致）
             ftsAvailable = text.isNotEmpty() && db.ftsSearchAvailable(),
+            hasAttach = query.long("has_attach", -1L),
+            risk = query.str("risk"),
+            attention = query.long("attention", 0L),
         )
         val page = query.long("page", 1L)
         val size = query.long("page_size", 40L)
