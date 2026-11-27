@@ -187,6 +187,7 @@ private fun ShellContent(
                     selectedTab = tabIndexFor(stack),
                     onSelectTab = viewModel::selectTab,
                     onOpenIndex = viewModel::openIndex,
+                    onOpenMessage = { id -> viewModel.push(Route.Detail(id)) },
                 )
 
                 Route.Inbox -> InboxScreenHost(
@@ -233,6 +234,7 @@ private fun ShellContent(
                     selectedTab = tabIndexFor(stack),
                     onSelectTab = viewModel::selectTab,
                     onOpenIndex = viewModel::openIndex,
+                    onOpenMessage = { id -> viewModel.push(Route.Detail(id)) },
                 )
 
                 Route.Security -> SecurityPage(

@@ -167,7 +167,7 @@ class DetailViewModel(private val gateway: DetailGateway) : ViewModel() {
                 onSuccess = { result ->
                     val displayCat = result.displayCategory.ifBlank { result.category }
                     var reason = "用户手动修正分类：「${message.category}」→「${result.category}」"
-                    if (effectiveClearRisk && message.isRisky) {
+                    if (effectiveClearRisk && (message.isRisky || message.category == "可疑")) {
                         reason += "（已确认非风险邮件）"
                     }
                     val updatedMessage = message.copy(

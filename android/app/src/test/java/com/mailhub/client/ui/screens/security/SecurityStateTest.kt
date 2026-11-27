@@ -28,6 +28,16 @@ class SecurityStateTest {
     fun auditActionNamesAreChineseAndUnknownOnesStayVisible() {
         assertEquals("移入回收站 · 3 封", auditActionText(AuditEntry(action = "soft_delete", targetCount = 3)))
         assertEquals("退出所有设备", auditActionText(AuditEntry(action = "revoke_sessions")))
+        assertEquals("修正分类 · 1 封", auditActionText(AuditEntry(action = "change_category", targetCount = 1)))
+        assertEquals("批量改分类 · 5 封", auditActionText(AuditEntry(action = "batch_category", targetCount = 5)))
+        assertEquals("应用自定义规则 · 4 封", auditActionText(AuditEntry(action = "apply_rules", targetCount = 4)))
+        assertEquals("下载数据库备份", auditActionText(AuditEntry(action = "backup_database")))
+        assertEquals("导出审计日志", auditActionText(AuditEntry(action = "export_audit")))
+        assertEquals("一键退订 · 1 封", auditActionText(AuditEntry(action = "unsubscribe", targetCount = 1)))
+        assertEquals(
+            "撤销审计 #12（修正分类），恢复 1 封",
+            auditReasonText(AuditEntry(action = "undo", allowed = true, reason = "撤销审计 #12（change_category），恢复 1 封")),
+        )
         assertEquals("future_action", auditActionText(AuditEntry(action = "future_action")))
         assertEquals("—", auditTierText(AuditEntry(tier = "")))
     }

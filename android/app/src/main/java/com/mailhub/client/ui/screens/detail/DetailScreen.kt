@@ -207,7 +207,11 @@ private fun DetailBody(
         )
     }
     if (state.editingCategory) {
-        CategoryEditorSection(state = state, isRisky = message.isRisky, onEvent = onEvent)
+        CategoryEditorSection(
+            state = state,
+            isRisky = message.isRisky || message.category == "可疑",
+            onEvent = onEvent,
+        )
     }
     if (state.decisionsExpanded) {
         DecisionTraceSection(state = state, zoneId = meta.zoneId, onEvent = onEvent)

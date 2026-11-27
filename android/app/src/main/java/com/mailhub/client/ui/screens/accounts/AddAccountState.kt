@@ -10,6 +10,9 @@ enum class AddStep(val index: String, val title: String) {
     Execute("03", "执行"),
 }
 
+/** 自动按邮箱域名识别服务商。 */
+const val AutoProviderChoice: String = "auto"
+
 /** 自定义 IMAP 的服务商键，与 providers.py 里的键一致。 */
 const val CustomProviderKey: String = "custom"
 
@@ -48,6 +51,22 @@ data class AccountTarget(
     val isCustom: Boolean,
 )
 
+/** 手动服务商选择器的一行（00 自动识别，01..N 各服务商预设与自定义 IMAP）。 */
+data class ProviderOptionRow(
+    val index: String,
+    val key: String,
+    val label: String,
+)
+
+/** 检查邮箱地址是否已经包含非空本地部分和带点号的域名。 */
+fun isPlausibleEmail(email: String): Boolean {
+    val address = email.trim().lowercase()
+    val at = address.indexOf('@')
+    if (at <= 0) return false
+    val domain = address.substring(at + 1).trim()
+    return domain.isNotEmpty() && domain.contains('.') && !domain.startsWith('.') && !domain.endsWith('.')
+}
+
 /**
  * 按 `/api/oauth/providers` 的 domains 识别服务商，与后端 providers.detect 的行为一致：
  * 取 @ 后面的域名逐个匹配，按后端下发顺序取第一个命中的服务商；都匹配不上就是自定义 IMAP。
@@ -82,6 +101,54 @@ fun detectTarget(email: String, providers: Map<String, ProviderInfo>): AccountTa
     )
 }
 
+/**
+ * 结合用户手动选择的服务商（[providerChoice]）与邮箱域名解析目标服务商：
+ * - `"auto"`：按邮箱域名自动识别（保持原有行为）；
+ * - `"custom"`：显式使用自定义 IMAP（即使域名属于已知服务商也放行）；
+ * - 指定预设键（如 `qiye163` / `exmail` / `alimail`）：直接使用该预设的服务器与认证配置。
+ */
+fun resolveTarget(
+    email: String,
+    providerChoice: String,
+    providers: Map<String, ProviderInfo>,
+): AccountTarget? {
+    if (providerChoice == AutoProviderChoice || providerChoice.isBlank()) {
+        return detectTarget(email, providers)
+    }
+    if (providerChoice == CustomProviderKey) {
+        val custom = providers[CustomProviderKey]
+        return AccountTarget(
+            providerKey = CustomProviderKey,
+            label = custom?.label?.takeIf { it.isNotBlank() } ?: CustomProviderLabel,
+            info = custom,
+            isCustom = true,
+        )
+    }
+    val info = providers[providerChoice] ?: return detectTarget(email, providers)
+    return AccountTarget(
+        providerKey = providerChoice,
+        label = info.label.ifBlank { providerChoice },
+        info = info,
+        isCustom = false,
+    )
+}
+
+/** 生成手动服务商选择列表：00 为按邮箱域名自动识别，其余按后端下发顺序编号。 */
+fun providerOptionRows(providers: Map<String, ProviderInfo>): List<ProviderOptionRow> {
+    if (providers.isEmpty()) return emptyList()
+    val out = ArrayList<ProviderOptionRow>(providers.size + 1)
+    out += ProviderOptionRow(index = "00", key = AutoProviderChoice, label = "自动识别（按邮箱域名）")
+    providers.entries.forEachIndexed { idx, (key, info) ->
+        val label = info.label.ifBlank { if (key == CustomProviderKey) CustomProviderLabel else key }
+        out += ProviderOptionRow(
+            index = (idx + 1).toString().padStart(2, '0'),
+            key = key,
+            label = label,
+        )
+    }
+    return out
+}
+
 /** 一种认证方式 + 它的两位编号。 */
 data class MethodRow(val index: String, val method: AuthMethod)
 
@@ -113,11 +180,13 @@ data class DeviceCodeUi(
 data class AddAccountUiState(
     val step: AddStep = AddStep.Email,
     val email: String = "",
+    val providerChoice: String = AutoProviderChoice,
+    val pickingProvider: Boolean = false,
     val imapHost: String = "",
     val imapPort: String = "",
     val providers: Map<String, ProviderInfo> = emptyMap(),
     val loadingProviders: Boolean = false,
-    /** 由邮箱域名识别出的服务商；域名还不完整时为 null。 */
+    /** 由邮箱域名或手动选择解析出的服务商；自动模式下域名还不完整时为 null。 */
     val target: AccountTarget? = null,
     /** 选中方式在 methods 里的下标；只有进入第 3 步之后才有意义。 */
     val selectedMethod: Int = 0,
@@ -134,6 +203,8 @@ data class AddAccountUiState(
 ) {
     val methodRows: List<MethodRow> get() = methodRows(target?.info)
 
+    val providerOptions: List<ProviderOptionRow> get() = providerOptionRows(providers)
+
     /** 服务商的说明文字（unavailable / oauth_hint），原样显示。 */
     val notice: String get() = providerNotice(target?.info)
 
@@ -143,6 +214,10 @@ data class AddAccountUiState(
 sealed interface AddAccountEvent {
 
     data class EmailChanged(val value: String) : AddAccountEvent
+
+    data object ToggleProviderPicker : AddAccountEvent
+
+    data class SelectProvider(val providerKey: String) : AddAccountEvent
 
     data class HostChanged(val value: String) : AddAccountEvent
 

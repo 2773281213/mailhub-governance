@@ -583,4 +583,32 @@ class ImapSessionScriptedTest {
             }
         }
     }
+
+    /**
+     * 网易企业邮箱（`qiye163`）即使绑定自定义企业域名，只要选中 `qiye163` 预设，
+     * `needsImapId("qiye163")` 为真，必须在 `LOGIN` 之后、`SELECT` 之前发送 RFC 2971 `ID`。
+     */
+    @Test
+    fun qiye163PresetSendsImapIdForCustomEnterpriseDomain() {
+        assertTrue(com.mailhub.core.providers.needsImapId("qiye163"))
+        ScriptedImapServer(capabilities = "IMAP4rev1 ID UIDPLUS").use { server ->
+            val qiyeAccount = ImapAccount(
+                host = "127.0.0.1",
+                port = server.port,
+                email = "staff@corp.example",
+                authType = "password",
+                provider = "qiye163",
+            )
+            val session = openSession(qiyeAccount, "corp-auth-code", transport(), clock)
+            session.use {
+                it.selectInbox()
+            }
+            val login = server.commands.indexOfFirst { it.startsWith("LOGIN") }
+            val id = server.commands.indexOfFirst { it.startsWith("ID ") }
+            val select = server.commands.indexOfFirst { it.startsWith("SELECT") }
+            assertTrue("qiye163 账户应发送 LOGIN：${server.commands}", login >= 0)
+            assertTrue("qiye163 账户必须发送 IMAP ID：${server.commands}", id > login)
+            assertTrue("IMAP ID 必须在 SELECT 之前：${server.commands}", select > id)
+        }
+    }
 }

@@ -88,4 +88,18 @@ class ProviderDetectionTest {
         assertEquals("", providerNotice(FixtureProviders["qq"]))
         assertEquals("", providerNotice(null))
     }
+
+    @Test
+    fun resolveTargetHonorsExplicitPresetAndCustomOverride() {
+        val autoTarget = resolveTarget("work@qq.com", AutoProviderChoice, FixtureProviders)
+        assertEquals("qq", autoTarget?.providerKey)
+
+        val customOverride = resolveTarget("work@qq.com", CustomProviderKey, FixtureProviders)
+        assertEquals("custom", customOverride?.providerKey)
+        assertTrue(customOverride?.isCustom ?: false)
+
+        val options = providerOptionRows(FixtureProviders)
+        assertEquals("00", options.first().index)
+        assertEquals(AutoProviderChoice, options.first().key)
+    }
 }

@@ -54,4 +54,16 @@ class AddAccountScreenshotTest {
     @Config(qualifiers = "w360dp-h1500dp-xxhdpi")
     fun accountsAddDeviceLightW360() =
         capture("accounts_add_device_light_w360", state = addDeviceFixtureState())
+
+    @Test
+    @Config(qualifiers = "w360dp-h1500dp-xxhdpi")
+    fun accountsAddProviderPickerLightW360() = capture(
+        name = "accounts_add_provider_picker_light_w360",
+        state = addEmailFixtureState().copy(
+            email = "staff@company.example",
+            providerChoice = AutoProviderChoice,
+            pickingProvider = true,
+            target = detectTarget("staff@company.example", FixtureProviders),
+        ),
+    )
 }

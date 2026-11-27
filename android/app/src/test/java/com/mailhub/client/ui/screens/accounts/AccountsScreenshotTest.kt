@@ -30,7 +30,12 @@ class AccountsScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun capture(name: String, fontScale: Float, overlay: Boolean) {
+    private fun capture(
+        name: String,
+        fontScale: Float,
+        overlay: Boolean,
+        state: AccountsUiState = accountsFixtureState(),
+    ) {
         composeRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
@@ -39,7 +44,7 @@ class AccountsScreenshotTest {
                 SwissTheme {
                     Box(modifier = Modifier.fillMaxSize()) {
                         AccountsBody(
-                            state = accountsFixtureState(),
+                            state = state,
                             zoneId = AccountsFixtureZone,
                             onEvent = {},
                         )
@@ -67,4 +72,18 @@ class AccountsScreenshotTest {
     @Config(qualifiers = "w360dp-h1400dp-xxhdpi")
     fun accountsGridLightW360() =
         capture("accounts_grid_light_w360", fontScale = 1.0f, overlay = true)
+
+    @Test
+    @Config(qualifiers = "w360dp-h1600dp-xxhdpi")
+    fun accountsEditLightW360() = capture(
+        name = "accounts_edit_light_w360",
+        fontScale = 1.0f,
+        overlay = false,
+        state = accountsFixtureState(expandedId = 1).copy(
+            editingId = 1,
+            editName = "工作邮箱",
+            editSecret = "",
+            editEnabled = true,
+        ),
+    )
 }

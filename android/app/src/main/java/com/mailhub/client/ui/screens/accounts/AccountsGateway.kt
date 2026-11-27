@@ -1,5 +1,6 @@
 package com.mailhub.client.ui.screens.accounts
 
+import com.mailhub.client.data.accounts.AccountBody
 import com.mailhub.client.data.accounts.AccountsRepository
 import com.mailhub.client.data.accounts.ConnectionTest
 import com.mailhub.client.data.model.Account
@@ -19,6 +20,8 @@ interface AccountsGateway {
     /** 测试连接：后端连接失败时返回 ok=false 的结论，不是异常。 */
     suspend fun test(accountId: Int): Result<ConnectionTest>
 
+    suspend fun update(accountId: Int, body: AccountBody): Result<Unit>
+
     suspend fun delete(accountId: Int): Result<Unit>
 }
 
@@ -33,6 +36,9 @@ fun accountsGatewayOf(repository: AccountsRepository): AccountsGateway = object 
 
     override suspend fun test(accountId: Int): Result<ConnectionTest> =
         repository.testAccount(accountId)
+
+    override suspend fun update(accountId: Int, body: AccountBody): Result<Unit> =
+        repository.updateAccount(accountId, body).map { }
 
     override suspend fun delete(accountId: Int): Result<Unit> =
         repository.deleteAccount(accountId).map { }

@@ -19,9 +19,18 @@ data class AccountsUiState(
     val error: String? = null,
     /** 展开了操作行的账户 id；0 表示都收起。 */
     val expandedId: Int = 0,
+    /** 展开内联编辑面板的账户 id；0 表示不在编辑。 */
+    val editingId: Int = 0,
+    val editName: String = "",
+    /** 新授权码 / 密码：始终初始化为空串，绝不回显已存密钥。 */
+    val editSecret: String = "",
+    val editHost: String = "",
+    val editPort: String = "",
+    val editEnabled: Boolean = true,
+    val editError: String? = null,
     /** 正在等确认删除的账户 id；0 表示没有确认面板。 */
     val confirmingDeleteId: Int = 0,
-    /** 同步 / 测试 / 删除进行中，操作行里的按钮置为不可用。 */
+    /** 同步 / 测试 / 编辑保存 / 删除进行中，操作行里的按钮置为不可用。 */
     val busy: Boolean = false,
     /** 一次性提示，显示成 Snackbar。 */
     val notice: String? = null,
@@ -39,6 +48,23 @@ sealed interface AccountsEvent {
     data class SyncNow(val accountId: Int) : AccountsEvent
 
     data class TestConnection(val accountId: Int) : AccountsEvent
+
+    /** 展开或收起账户内联编辑表单。 */
+    data class StartEdit(val accountId: Int) : AccountsEvent
+
+    data object CancelEdit : AccountsEvent
+
+    data class EditNameChanged(val value: String) : AccountsEvent
+
+    data class EditSecretChanged(val value: String) : AccountsEvent
+
+    data class EditHostChanged(val value: String) : AccountsEvent
+
+    data class EditPortChanged(val value: String) : AccountsEvent
+
+    data class EditEnabledChanged(val enabled: Boolean) : AccountsEvent
+
+    data object SubmitEdit : AccountsEvent
 
     /** 删除要先进确认面板，不直接发请求。 */
     data class RequestDelete(val accountId: Int) : AccountsEvent

@@ -66,6 +66,7 @@ fun OverviewScreen(
     selectedTab: Int = 0,
     onSelectTab: (Int) -> Unit = {},
     onOpenIndex: () -> Unit = {},
+    onOpenMessage: (Long) -> Unit = {},
 ) {
     SwissScaffold(
         index = "01",
@@ -94,7 +95,12 @@ fun OverviewScreen(
 
                 state.overview == null -> LoadingRule()
 
-                else -> OverviewBody(state = state, meta = meta, onEvent = onEvent)
+                else -> OverviewBody(
+                    state = state,
+                    meta = meta,
+                    onEvent = onEvent,
+                    onOpenMessage = onOpenMessage,
+                )
             }
         }
     }
@@ -106,6 +112,7 @@ private fun OverviewBody(
     state: OverviewUiState,
     meta: PageMeta,
     onEvent: (OverviewEvent) -> Unit,
+    onOpenMessage: (Long) -> Unit,
 ) {
     val colors = LocalSwissColors.current
     val overview = state.overview
@@ -234,7 +241,7 @@ private fun OverviewBody(
         }
     } else {
         important.forEach { item ->
-            ImportantRow(item = item, zoneId = meta.zoneId)
+            ImportantRow(item = item, zoneId = meta.zoneId, onOpenMessage = onOpenMessage)
         }
     }
 
@@ -386,7 +393,11 @@ private fun MiniStat(
  * 总览不显示摘要和分类，所以这两项留空；未读时主题加粗、第 1 栏出现红色小方块。
  */
 @Composable
-private fun ImportantRow(item: ImportantItem, zoneId: String) {
+private fun ImportantRow(
+    item: ImportantItem,
+    zoneId: String,
+    onOpenMessage: (Long) -> Unit,
+) {
     MailRow(
         data = MailRowData(
             id = item.id,
@@ -396,6 +407,7 @@ private fun ImportantRow(item: ImportantItem, zoneId: String) {
             isUnread = item.isUnread,
         ),
         zoneId = zoneId,
+        onClick = { onOpenMessage(item.id) },
     )
 }
 
@@ -426,6 +438,7 @@ fun OverviewScreenHost(
     selectedTab: Int = 0,
     onSelectTab: (Int) -> Unit = {},
     onOpenIndex: () -> Unit = {},
+    onOpenMessage: (Long) -> Unit = {},
 ) {
     val viewModel: OverviewViewModel = viewModel(
         factory = OverviewViewModelFactory(container.mailRepository),
@@ -443,5 +456,6 @@ fun OverviewScreenHost(
         selectedTab = selectedTab,
         onSelectTab = onSelectTab,
         onOpenIndex = onOpenIndex,
+        onOpenMessage = onOpenMessage,
     )
 }

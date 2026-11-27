@@ -63,7 +63,20 @@ class AddAccountViewModel(
             is AddAccountEvent.EmailChanged -> _state.update {
                 it.copy(
                     email = event.value,
-                    target = detectTarget(event.value, it.providers),
+                    target = resolveTarget(event.value, it.providerChoice, it.providers),
+                    error = null,
+                )
+            }
+
+            AddAccountEvent.ToggleProviderPicker -> _state.update {
+                it.copy(pickingProvider = !it.pickingProvider, error = null)
+            }
+
+            is AddAccountEvent.SelectProvider -> _state.update {
+                it.copy(
+                    providerChoice = event.providerKey,
+                    pickingProvider = false,
+                    target = resolveTarget(it.email, event.providerKey, it.providers),
                     error = null,
                 )
             }
@@ -131,7 +144,7 @@ class AddAccountViewModel(
                         it.copy(
                             providers = providers,
                             loadingProviders = false,
-                            target = detectTarget(it.email, providers),
+                            target = resolveTarget(it.email, it.providerChoice, providers),
                         )
                     }
                 },
@@ -150,12 +163,18 @@ class AddAccountViewModel(
         val target = current.target
         when {
             email.isEmpty() -> _state.update { it.copy(error = "请填写邮箱地址") }
-            target == null -> _state.update { it.copy(error = "邮箱地址格式不正确") }
+            !isPlausibleEmail(email) || target == null ->
+                _state.update { it.copy(error = "邮箱地址格式不正确") }
             target.isCustom && current.imapHost.isBlank() ->
                 _state.update { it.copy(error = "请填写 IMAP 服务器地址") }
 
             else -> _state.update {
-                it.copy(step = AddStep.Method, selectedMethod = 0, error = null)
+                it.copy(
+                    step = AddStep.Method,
+                    selectedMethod = 0,
+                    pickingProvider = false,
+                    error = null,
+                )
             }
         }
     }
