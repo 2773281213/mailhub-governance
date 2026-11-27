@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 import ai
 import billing
+import connectors
 import governance
 import mail_client
 import message_ops
@@ -211,10 +212,27 @@ def _client_ip(request: Request | None) -> str:
     return (request.client.host if request and request.client else "") or "unknown"
 
 
-def _set_session_cookie(response: Response, token: str):
+def _use_secure_cookie(request: Request | None = None) -> bool:
+    """HTTPS 与反向代理 HTTPS 下强制 secure=True；纯本机/内网明文 HTTP 调试允许 Cookie 生效。"""
+    if request is None:
+        return True
+    proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    if proto:
+        return proto == "https"
+    scheme = (request.url.scheme or "").lower()
+    if scheme == "https":
+        return True
+    host = (request.url.hostname or "").lower()
+    if host in ("127.0.0.1", "localhost", "::1"):
+        return False
+    # 生产若声明了 https:// 公开地址，即使反代未传 X-Forwarded-Proto 也坚持 secure=True
+    return oauth_auth._public_base_url().startswith("https://")
+
+
+def _set_session_cookie(response: Response, token: str, request: Request | None = None):
     response.set_cookie(
         COOKIE_NAME, token, max_age=sessions.SESSION_TTL,
-        httponly=True, secure=True, samesite="lax",
+        httponly=True, secure=_use_secure_cookie(request), samesite="lax",
     )
 
 
@@ -259,7 +277,7 @@ async def login(body: LoginBody, request: Request, response: Response):
     label = (body.device_name or "").strip()[:60]
     if client_type == "web":
         token = sessions.create_session(client="web", label=label)
-        _set_session_cookie(response, token)
+        _set_session_cookie(response, token, request)
         return {"ok": True}
     else:
         token = sessions.create_session(client="android", label=label)
@@ -293,7 +311,7 @@ async def revoke_all_sessions(response: Response, request: Request = None):
         return {"ok": True, "revoked": count, **_token_payload(new_token)}
     else:
         new_token = sessions.create_session()
-        _set_session_cookie(response, new_token)
+        _set_session_cookie(response, new_token, request)
         audit("revoke_sessions", actor="user", tier="A", reason=f"退出所有设备，吊销 {count} 个会话")
         return {"ok": True, "revoked": count}
 
@@ -399,7 +417,9 @@ def _resolve_host(body: AccountBody) -> tuple[str, int]:
         host, port = meta.host_for("password"), meta.imap_port
     if not host:
         raise HTTPException(status_code=400, detail="缺少 IMAP 服务器地址")
-    return host, port
+    if not (1 <= int(port) <= 65535):
+        raise HTTPException(status_code=400, detail="IMAP 端口超出范围，请填写 1-65535 之间的端口")
+    return host, int(port)
 
 
 def _normalize_account_body(body: AccountBody):
@@ -462,7 +482,9 @@ async def _probe_password_account(body: AccountBody, host: str, port: int):
     try:
         await asyncio.to_thread(oauth_auth.probe_connection, probe, body.secret)
     except Exception as exc:
-        detail = f"连接测试失败: {str(exc)[:150]}"
+        logging.getLogger("mailhub").warning(
+            "账户连接探测失败：provider=%s type=%s", body.provider, type(exc).__name__)
+        detail = f"连接测试失败: {mail_client.connection_error_text(exc)[:150]}"
         meta = providers.get(body.provider)
         # 最常见的错误是填了网页登录密码：明确提示这里要的是哪种密码
         if meta and meta.secret and meta.secret.kind == providers.APP_PASSWORD \
@@ -487,14 +509,30 @@ async def create_account(body: AccountBody):
     host, port = _resolve_host(body)
     await _probe_password_account(body, host, port)
     color = oauth_auth.normalize_color(body.color)
-    cur = conn.execute(
-        """INSERT INTO accounts(name, provider, email, imap_host, imap_port, auth_type,
-                                secret_enc, poll_interval, color, enabled, created_ts)
-           VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
-        (body.name or body.email, body.provider, body.email, host, port, "password",
-         encrypt(body.secret), body.poll_interval, color, int(body.enabled), time.time()),
-    )
-    conn.commit()
+    secret_enc = encrypt(body.secret)
+    # 探测耗时较长，写入前用 BEGIN IMMEDIATE 复核查重，消除并发双击重复建号竞态
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        duplicate = conn.execute(
+            "SELECT id FROM accounts WHERE provider=? AND lower(email)=?",
+            (body.provider, body.email)).fetchone()
+        if duplicate:
+            conn.rollback()
+            raise HTTPException(status_code=409,
+                                detail="这个邮箱已经添加过了，请在账户列表里编辑或重新授权")
+        cur = conn.execute(
+            """INSERT INTO accounts(name, provider, email, imap_host, imap_port, auth_type,
+                                    secret_enc, poll_interval, color, enabled, created_ts)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            (body.name or body.email, body.provider, body.email, host, port, "password",
+             secret_enc, body.poll_interval, color, int(body.enabled), time.time()),
+        )
+        conn.commit()
+    except HTTPException:
+        raise
+    except Exception:
+        conn.rollback()
+        raise
     sync.engine.trigger(cur.lastrowid)
     return {"ok": True, "id": cur.lastrowid}
 
@@ -588,6 +626,12 @@ async def sync_status():
     return sync.get_status()
 
 
+@app.get("/api/connectors")
+async def list_connectors():
+    """返回已注册的邮箱接入后端及其协议能力，供诊断与扩展验证。"""
+    return {"items": connectors.registry.describe()}
+
+
 # ---------- 邮件 ----------
 
 def _escape_like(text: str) -> str:
@@ -613,7 +657,7 @@ def _fts_searchable(q: str) -> bool:
 
 
 def _message_filter(category: str, account: int, unread: int, q: str,
-                    bill_tier: str) -> tuple[str, list]:
+                    bill_tier: str, has_attach: int = -1, risk: str = "") -> tuple[str, list]:
     """收件箱筛选条件；列表和「选择全部」共用，保证两者选中的是同一批邮件。"""
     where, args = ["1=1"], []
     if category:
@@ -624,6 +668,13 @@ def _message_filter(category: str, account: int, unread: int, q: str,
         where.append("m.account_id=?"); args.append(account)
     if unread in (0, 1):
         where.append("m.unread=?"); args.append(unread)
+    if has_attach in (0, 1):
+        where.append("m.has_attach=?"); args.append(has_attach)
+    risk_val = (risk or "").strip().lower()
+    if risk_val == "any":
+        where.append("m.risk_level IN ('low','medium','high')")
+    elif risk_val in ("none", "low", "medium", "high"):
+        where.append("m.risk_level=?"); args.append(risk_val)
     if q:
         if _fts_searchable(q):
             # 三元组索引做子串匹配，等价于下面 4 个字段的 LIKE，但用得上索引；
@@ -646,9 +697,10 @@ SELECT_ALL_LIMIT = 5000
 
 @app.get("/api/messages/ids")
 async def list_message_ids(category: str = "", account: int = 0, unread: int = -1,
-                           q: str = "", bill_tier: str = ""):
+                           q: str = "", bill_tier: str = "", has_attach: int = -1,
+                           risk: str = ""):
     """当前筛选条件下全部邮件的 id（跨页全选用）。"""
-    cond, args = _message_filter(category, account, unread, q, bill_tier)
+    cond, args = _message_filter(category, account, unread, q, bill_tier, has_attach, risk)
     conn = get_conn()
     total = conn.execute(f"SELECT COUNT(*) c FROM messages m WHERE {cond}", args).fetchone()["c"]
     rows = conn.execute(
@@ -686,12 +738,13 @@ def _decode_cursor(token: str) -> tuple[float, int]:
 
 def _list_messages_sync(category: str = "", account: int = 0, unread: int = -1,
                         q: str = "", page: int = 1, page_size: int = 40, bill_tier: str = "",
-                        before_ts: float = 0, before_id: int = 0, cursor: str = ""):
+                        before_ts: float = 0, before_id: int = 0, cursor: str = "",
+                        has_attach: int = -1, risk: str = ""):
     conn = get_conn()
     if cursor:
         # 不透明游标优先于旧的 before_ts / before_id
         before_ts, before_id = _decode_cursor(cursor)
-    cond, args = _message_filter(category, account, unread, q, bill_tier)
+    cond, args = _message_filter(category, account, unread, q, bill_tier, has_attach, risk)
     page_size = min(100, max(10, page_size))
     # 游标分页：按 (date_ts, id) 取下一页，不用 OFFSET，也不统计总数
     cursor_mode = before_id > 0
@@ -731,9 +784,11 @@ def _list_messages_sync(category: str = "", account: int = 0, unread: int = -1,
 @app.get("/api/messages")
 async def list_messages(category: str = "", account: int = 0, unread: int = -1,
                         q: str = "", page: int = 1, page_size: int = 40, bill_tier: str = "",
-                        before_ts: float = 0, before_id: int = 0, cursor: str = ""):
+                        before_ts: float = 0, before_id: int = 0, cursor: str = "",
+                        has_attach: int = -1, risk: str = ""):
     return await asyncio.to_thread(_list_messages_sync, category, account, unread, q, page,
-                                   page_size, bill_tier, before_ts, before_id, cursor)
+                                   page_size, bill_tier, before_ts, before_id, cursor,
+                                   has_attach, risk)
 
 
 # ---------- 已读状态双向同步：本地改动登记 ----------
@@ -885,6 +940,220 @@ async def set_bill_tier(msg_id: int, body: BillTierBody):
     audit("bill_tier", actor="user", tier="A", target_ids=[msg_id],
           reason=f"设为{body.tier}账单" + ("，同类邮件以后都按此等级" if body.similar else ""))
     return {"ok": True, "tier": body.tier, "similar_updated": similar}
+
+
+class CategoryUpdateBody(BaseModel):
+    category: str
+    clear_risk: bool = False       # 用户确认误报风险时可选清除风险标记
+    create_rule: str = ""          # "" | "sender" | "domain"：顺手建立发件人/域名规则
+
+
+def _ministry_for_category(category: str) -> str:
+    if category == "可疑":
+        return "刑部"
+    return governance._CATEGORY_MINISTRY.get(category, "吏部")
+
+
+@app.post("/api/messages/{msg_id}/category")
+async def update_message_category(msg_id: int, body: CategoryUpdateBody):
+    """人工修正单封邮件分类：全程可审计、可撤销，并支持一键生成发件人规则。"""
+    if body.category not in rules_mod.CATEGORIES:
+        raise HTTPException(status_code=400, detail="非法分类")
+    if body.create_rule not in ("", "sender", "domain"):
+        raise HTTPException(status_code=400, detail="create_rule 必须是 sender 或 domain")
+    conn = get_conn()
+    row = conn.execute(
+        """SELECT id, subject, sender_addr, body_text, category, importance,
+                  governance_source, governance_reason, risk_level, risk_reasons,
+                  template_key, bill_tier, bill_facets, bill_tier_locked
+           FROM messages WHERE id=? AND deleted_ts=0""",
+        (msg_id,),
+    ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="邮件不存在")
+    prev = dict(row)
+    now_ts = time.time()
+    new_cat = body.category
+    new_imp = governance._default_importance(new_cat)
+    new_risk = "none" if (body.clear_risk and new_cat != "可疑") else (prev["risk_level"] or "none")
+    new_risk_reasons = "" if (body.clear_risk and new_cat != "可疑") else (prev["risk_reasons"] or "")
+    new_bill_tier = prev["bill_tier"] or ""
+    new_bill_facets = prev["bill_facets"] or "{}"
+    new_bill_locked = int(prev["bill_tier_locked"] or 0)
+    template_key = prev["template_key"] or billing.template_key(
+        prev["sender_addr"] or "", prev["subject"] or "")
+    if new_cat == "账单":
+        bill = governance.decide_bill(conn, {**prev, "template_key": template_key},
+                                      cfg=governance.bill_config(), now=now_ts)
+        new_bill_tier = bill["tier"]
+        new_bill_facets = json.dumps(bill["facets"], ensure_ascii=False, sort_keys=True)
+        new_imp = billing.tier_importance(new_bill_tier, bill["facets"], new_imp)
+    else:
+        new_bill_tier = ""
+        new_bill_locked = 0
+
+    reason = f"用户手动修正分类：「{prev['category']}」→「{new_cat}」"
+    if body.clear_risk and prev["risk_level"] not in ("", "none"):
+        reason += "（已确认非风险邮件）"
+    conn.execute(
+        """UPDATE messages
+           SET category=?, importance=?, confidence=1.0, needs_review=0,
+               governance_version=?, governance_ministry=?, governance_action='label_only',
+               governance_source='user', governance_reason=?, governance_ts=?,
+               risk_level=?, risk_reasons=?, template_key=?,
+               bill_tier=?, bill_facets=?, bill_tier_locked=?
+           WHERE id=?""",
+        (
+            new_cat, new_imp, governance.VERSION, _ministry_for_category(new_cat),
+            reason, now_ts, new_risk, new_risk_reasons, template_key,
+            new_bill_tier, new_bill_facets, new_bill_locked, msg_id,
+        ),
+    )
+
+    rule_id = 0
+    sender_addr = (prev["sender_addr"] or "").strip().lower()
+    if body.create_rule and sender_addr:
+        if body.create_rule == "sender":
+            pattern = f"^{re.escape(sender_addr)}$"
+            rname = f"发件人 {sender_addr}"
+        else:
+            domain = sender_addr.rsplit("@", 1)[-1] if "@" in sender_addr else ""
+            pattern = f"@{re.escape(domain)}$" if domain else ""
+            rname = f"域名 {domain}" if domain else ""
+        if pattern:
+            existing_rule = conn.execute(
+                "SELECT id FROM rules WHERE field='sender' AND pattern=? AND category=?",
+                (pattern, new_cat),
+            ).fetchone()
+            if existing_rule:
+                rule_id = int(existing_rule["id"])
+            else:
+                cur = conn.execute(
+                    "INSERT INTO rules(name, field, pattern, category, priority, enabled) VALUES(?,?,?,?,?,1)",
+                    (rname[:80], "sender", pattern, new_cat, 50),
+                )
+                rule_id = int(cur.lastrowid)
+                reason += f"；已创建规则 #{rule_id}"
+    conn.commit()
+    undo_payload = {
+        "id": msg_id,
+        "category": prev["category"],
+        "importance": int(prev["importance"] or 0),
+        "governance_source": prev["governance_source"] or "",
+        "governance_reason": prev["governance_reason"] or "",
+        "risk_level": prev["risk_level"] or "none",
+        "risk_reasons": prev["risk_reasons"] or "",
+        "bill_tier": prev["bill_tier"] or "",
+        "bill_tier_locked": int(prev["bill_tier_locked"] or 0),
+    }
+    audit_id = audit("change_category", actor="user", tier="A", target_ids=[msg_id],
+                     reason=reason, reversible=True, undo_payload=undo_payload)
+    return {
+        "ok": True,
+        "id": msg_id,
+        "category": new_cat,
+        "bill_tier": new_bill_tier,
+        "display_category": _display_category(new_cat, new_bill_tier),
+        "risk_level": new_risk,
+        "audit_id": audit_id,
+        "rule_id": rule_id,
+    }
+
+
+@app.get("/api/messages/{msg_id}/decisions")
+async def message_decisions(msg_id: int, limit: int = 20):
+    """返回单封邮件的三省六部裁决溯源（含六部布尔/枚举证据，不含正文）。"""
+    conn = get_conn()
+    row = conn.execute(
+        """SELECT id, category, bill_tier, confidence, importance, risk_level, risk_reasons,
+                  governance_version, governance_ministry, governance_action,
+                  governance_source, governance_reason, governance_ts
+           FROM messages WHERE id=?""",
+        (msg_id,),
+    ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="邮件不存在")
+    cap = max(1, min(50, int(limit or 20)))
+    hist_rows = conn.execute(
+        """SELECT id, run_id, ts, version, ministry, category_before, category_after,
+                  confidence, source, fallback, reason, evidence
+           FROM governance_decisions WHERE message_id=? ORDER BY ts DESC, id DESC LIMIT ?""",
+        (msg_id, cap),
+    ).fetchall()
+    decisions = []
+    for r in hist_rows:
+        item = dict(r)
+        try:
+            ev = json.loads(item.get("evidence") or "{}")
+        except (TypeError, json.JSONDecodeError):
+            ev = {}
+        item["evidence"] = ev if isinstance(ev, dict) else {}
+        decisions.append(item)
+    cur = dict(row)
+    cur["display_category"] = _display_category(cur["category"], cur["bill_tier"])
+    return {"message_id": msg_id, "current": cur, "decisions": decisions}
+
+
+class BatchCategoryBody(BaseModel):
+    ids: list[int]
+    category: str
+
+
+@app.post("/api/messages/batch-category")
+async def batch_category(body: BatchCategoryBody):
+    """批量人工修正分类，写入审计日志（纯本地标签动作，不触碰邮箱服务器）。"""
+    if body.category not in rules_mod.CATEGORIES:
+        raise HTTPException(status_code=400, detail="非法分类")
+    ids = [int(i) for i in (body.ids or [])[:500]]
+    if not ids:
+        return {"ok": True, "count": 0, "category": body.category}
+    conn = get_conn()
+    now_ts = time.time()
+    ministry = _ministry_for_category(body.category)
+    imp = governance._default_importance(body.category)
+    reason = f"用户批量修正分类为「{body.category}」"
+    updated_ids: list[int] = []
+    prev_items: list[dict] = []
+    for chunk in message_ops.chunk_ids(ids):
+        ph = ",".join("?" * len(chunk))
+        rows = conn.execute(
+            f"""SELECT id, category, importance, governance_source, governance_reason,
+                       bill_tier, bill_tier_locked
+                FROM messages WHERE deleted_ts=0 AND id IN ({ph})""",
+            chunk,
+        ).fetchall()
+        found = [int(r["id"]) for r in rows]
+        if not found:
+            continue
+        for r in rows:
+            prev_items.append({
+                "id": int(r["id"]),
+                "category": r["category"],
+                "importance": int(r["importance"] or 0),
+                "governance_source": r["governance_source"] or "",
+                "governance_reason": r["governance_reason"] or "",
+                "bill_tier": r["bill_tier"] or "",
+                "bill_tier_locked": int(r["bill_tier_locked"] or 0),
+            })
+        fph = ",".join("?" * len(found))
+        conn.execute(
+            f"""UPDATE messages
+                SET category=?, importance=?, confidence=1.0, needs_review=0,
+                    governance_version=?, governance_ministry=?, governance_action='label_only',
+                    governance_source='user', governance_reason=?, governance_ts=?,
+                    bill_tier=CASE WHEN ?='账单' THEN bill_tier ELSE '' END
+                WHERE id IN ({fph})""",
+            [body.category, imp, governance.VERSION, ministry, reason, now_ts, body.category] + found,
+        )
+        updated_ids.extend(found)
+    if body.category == "账单" and updated_ids:
+        governance.retier_bills(conn, only_missing=True)
+    conn.commit()
+    undo_payload = {"items": prev_items} if prev_items else None
+    audit_id = audit("batch_category", actor="user", tier="A", target_ids=updated_ids,
+                     reason=reason, reversible=undo_payload is not None, undo_payload=undo_payload)
+    return {"ok": True, "count": len(updated_ids), "category": body.category,
+            "audit_id": audit_id, "reversible": undo_payload is not None}
 
 
 class BatchBody(BaseModel):
@@ -1091,14 +1360,20 @@ async def restore_trash(body: IdsBody):
 
 
 @app.get("/api/audit")
-async def list_audit(limit: int = 50, offset: int = 0):
+async def list_audit(limit: int = 50, offset: int = 0, action: str = "", allowed: int = -1):
     conn = get_conn()
+    where, args = ["1=1"], []
+    if action:
+        where.append("action=?"); args.append(action.strip())
+    if allowed in (0, 1):
+        where.append("allowed=?"); args.append(allowed)
+    cond = " AND ".join(where)
     rows = conn.execute(
-        """SELECT id, ts, actor, action, tier, target_count, reason,
+        f"""SELECT id, ts, actor, action, tier, target_count, reason,
                   allowed, reversible, undone
-           FROM audit_log ORDER BY ts DESC LIMIT ? OFFSET ?""",
-        (max(1, min(200, limit)), max(0, offset))).fetchall()
-    total = conn.execute("SELECT COUNT(*) c FROM audit_log").fetchone()["c"]
+           FROM audit_log WHERE {cond} ORDER BY ts DESC LIMIT ? OFFSET ?""",
+        args + [max(1, min(200, limit)), max(0, offset)]).fetchall()
+    total = conn.execute(f"SELECT COUNT(*) c FROM audit_log WHERE {cond}", args).fetchone()["c"]
     return {"total": total, "items": [dict(r) for r in rows]}
 
 
@@ -1304,6 +1579,32 @@ async def classify_now():
 async def governance_status():
     # 状态查询要统计全部待治理邮件，放到工作线程执行，避免阻塞事件循环
     return await asyncio.to_thread(governance.governance_status)
+
+
+@app.get("/api/governance/runs")
+async def governance_runs(limit: int = 20):
+    """返回最近的三省六部治理运行历史，供安全中心可视化回溯。"""
+    conn = get_conn()
+    cap = max(1, min(100, int(limit or 20)))
+    rows = conn.execute(
+        "SELECT * FROM governance_runs ORDER BY id DESC LIMIT ?", (cap,),
+    ).fetchall()
+    items = []
+    for r in rows:
+        item = dict(r)
+        for key in ("ministry_counts", "category_counts"):
+            try:
+                item[key] = json.loads(item.get(key) or "{}")
+            except (TypeError, json.JSONDecodeError):
+                item[key] = {}
+        item["ministry_counts"] = {
+            m: int(item["ministry_counts"].get(m, 0)) for m in governance.MINISTRIES
+        }
+        started = float(item.get("started_ts") or 0)
+        finished = float(item.get("finished_ts") or 0)
+        item["duration_sec"] = round(max(0.0, finished - started), 2) if finished and started else 0.0
+        items.append(item)
+    return {"items": items}
 
 
 class GovernanceRunBody(BaseModel):
@@ -1581,7 +1882,7 @@ async def put_settings(body: SettingsBody, request: Request = None):
             return {"ok": True, **_token_payload(new_session)}
         # 当前设备换发新会话继续使用；其他设备的会话已在上面全部吊销
         response = JSONResponse({"ok": True})
-        _set_session_cookie(response, new_session)
+        _set_session_cookie(response, new_session, request)
         return response
     return {"ok": True}
 
@@ -1627,6 +1928,32 @@ class RuleBody(BaseModel):
     category: str
     priority: int = 100
     enabled: bool = True
+    match_mode: str = "regex"   # regex | contains（普通关键词包含，保存时自动转义为正则）
+
+
+class RulePreviewBody(BaseModel):
+    field: str
+    pattern: str
+    category: str
+    match_mode: str = "regex"
+    limit: int = 500
+
+
+def _normalize_rule_pattern(pattern: str, match_mode: str = "regex") -> tuple[str, re.Pattern]:
+    raw = (pattern or "").strip()
+    if not raw:
+        raise HTTPException(status_code=400, detail="匹配内容不能为空")
+    if len(raw) > 300:
+        raise HTTPException(status_code=400, detail="匹配模式过长（上限 300 字符）")
+    mode = (match_mode or "regex").strip().lower()
+    if mode not in ("regex", "contains"):
+        raise HTTPException(status_code=400, detail="match_mode 必须是 regex 或 contains")
+    compiled_str = re.escape(raw) if mode == "contains" else raw
+    try:
+        compiled = re.compile(compiled_str, re.I)
+    except re.error as e:
+        raise HTTPException(status_code=400, detail=f"正则不合法: {e}")
+    return compiled_str, compiled
 
 
 @app.get("/api/rules")
@@ -1635,23 +1962,151 @@ async def list_rules():
     return [dict(r) for r in conn.execute("SELECT * FROM rules ORDER BY priority, id").fetchall()]
 
 
+@app.post("/api/rules/preview")
+async def preview_rule(body: RulePreviewBody):
+    """规则模拟器：只读扫描本地最近邮件，预览命中数量、分类变更与样例，不修改数据库。"""
+    if body.field not in ("subject", "sender", "body"):
+        raise HTTPException(status_code=400, detail="field 必须是 subject/sender/body")
+    if body.category not in rules_mod.CATEGORIES:
+        raise HTTPException(status_code=400, detail="非法分类")
+    pattern_str, compiled = _normalize_rule_pattern(body.pattern, body.match_mode)
+    cap = max(10, min(1000, int(body.limit or 500)))
+
+    def _run_preview():
+        conn = get_conn()
+        col_sql = ("substr(body_text, 1, 3000) AS body_text"
+                   if body.field == "body" else "'' AS body_text")
+        rows = conn.execute(
+            f"""SELECT id, subject, sender_addr, category, bill_tier, date_ts, {col_sql}
+                FROM messages WHERE deleted_ts=0 ORDER BY date_ts DESC, id DESC LIMIT ?""",
+            (cap,),
+        ).fetchall()
+        matched = would_change = 0
+        samples = []
+        for r in rows:
+            target = (r["subject"] if body.field == "subject"
+                      else r["sender_addr"] if body.field == "sender"
+                      else r["body_text"]) or ""
+            if not compiled.search(target):
+                continue
+            matched += 1
+            if r["category"] != body.category:
+                would_change += 1
+            if len(samples) < 15:
+                samples.append({
+                    "id": r["id"],
+                    "subject": r["subject"] or "(无主题)",
+                    "sender_addr": r["sender_addr"] or "",
+                    "current_category": _display_category(r["category"], r["bill_tier"]),
+                    "target_category": body.category,
+                    "changed": r["category"] != body.category,
+                    "date_ts": r["date_ts"],
+                })
+        return {
+            "ok": True,
+            "regex": pattern_str,
+            "scanned": len(rows),
+            "matched": matched,
+            "would_change": would_change,
+            "samples": samples,
+        }
+
+    return await asyncio.to_thread(_run_preview)
+
+
+@app.post("/api/rules/apply")
+async def apply_custom_rules():
+    """把已启用的自定义规则应用到现有本地邮件（不覆写中高风险可疑邮件），纯标签动作。"""
+    def _run_apply():
+        conn = get_conn()
+        custom = rules_mod.load_custom_rules(conn)
+        if not custom:
+            return {"ok": True, "scanned": 0, "updated": 0}
+        compiled = []
+        for r in custom:
+            try:
+                compiled.append((r["field"], re.compile(r["pattern"], re.I), r["category"]))
+            except re.error:
+                continue
+        rows = conn.execute(
+            """SELECT id, subject, sender_addr, substr(body_text, 1, 3000) AS body_text,
+                      category, otp_code, risk_level
+               FROM messages WHERE deleted_ts=0"""
+        ).fetchall()
+        now_ts = time.time()
+        updated_ids: list[int] = []
+        for r in rows:
+            if r["risk_level"] in ("medium", "high"):
+                continue
+            hit_cat = ""
+            for field, pat, cat in compiled:
+                target = (r["subject"] if field == "subject"
+                          else r["sender_addr"] if field == "sender"
+                          else r["body_text"]) or ""
+                if pat.search(target):
+                    hit_cat = cat
+                    break
+            if not hit_cat or hit_cat == r["category"]:
+                continue
+            otp = (rules_mod.extract_otp(r["subject"] or "", r["body_text"] or "")
+                   if hit_cat == "验证码" else (r["otp_code"] or ""))
+            conn.execute(
+                """UPDATE messages
+                   SET category=?, otp_code=?, importance=?, confidence=?,
+                       governance_version=?, governance_ministry=?, governance_action='label_only',
+                       governance_source='rule', governance_reason='自定义规则重算命中', governance_ts=?,
+                       bill_tier=CASE WHEN ?='账单' THEN bill_tier ELSE '' END
+                   WHERE id=?""",
+                (hit_cat, otp, governance._default_importance(hit_cat), rules_mod.CONF_USER_RULE,
+                 governance.VERSION, _ministry_for_category(hit_cat), now_ts, hit_cat, r["id"]),
+            )
+            updated_ids.append(int(r["id"]))
+        if updated_ids:
+            governance.retier_bills(conn, only_missing=True)
+        conn.commit()
+        audit("apply_rules", actor="user", tier="A", target_ids=updated_ids,
+              reason=f"应用自定义规则：扫描 {len(rows)} 封，更新 {len(updated_ids)} 封")
+        return {"ok": True, "scanned": len(rows), "updated": len(updated_ids)}
+
+    return await asyncio.to_thread(_run_apply)
+
+
 @app.post("/api/rules")
 async def create_rule(body: RuleBody):
     if body.field not in ("subject", "sender", "body"):
         raise HTTPException(status_code=400, detail="field 必须是 subject/sender/body")
     if body.category not in rules_mod.CATEGORIES:
         raise HTTPException(status_code=400, detail="非法分类")
-    try:
-        re.compile(body.pattern)
-    except re.error as e:
-        raise HTTPException(status_code=400, detail=f"正则不合法: {e}")
+    pattern_str, _ = _normalize_rule_pattern(body.pattern, body.match_mode)
+    priority = max(1, min(10000, int(body.priority or 100)))
     conn = get_conn()
     cur = conn.execute(
         "INSERT INTO rules(name, field, pattern, category, priority, enabled) VALUES(?,?,?,?,?,?)",
-        (body.name, body.field, body.pattern, body.category, body.priority, int(body.enabled)),
+        (body.name.strip()[:80], body.field, pattern_str, body.category, priority, int(body.enabled)),
     )
     conn.commit()
-    return {"ok": True, "id": cur.lastrowid}
+    return {"ok": True, "id": cur.lastrowid, "pattern": pattern_str}
+
+
+@app.put("/api/rules/{rule_id}")
+async def update_rule(rule_id: int, body: RuleBody):
+    if body.field not in ("subject", "sender", "body"):
+        raise HTTPException(status_code=400, detail="field 必须是 subject/sender/body")
+    if body.category not in rules_mod.CATEGORIES:
+        raise HTTPException(status_code=400, detail="非法分类")
+    pattern_str, _ = _normalize_rule_pattern(body.pattern, body.match_mode)
+    priority = max(1, min(10000, int(body.priority or 100)))
+    conn = get_conn()
+    cur = conn.execute(
+        """UPDATE rules SET name=?, field=?, pattern=?, category=?, priority=?, enabled=?
+           WHERE id=?""",
+        (body.name.strip()[:80], body.field, pattern_str, body.category, priority,
+         int(body.enabled), rule_id),
+    )
+    conn.commit()
+    if cur.rowcount == 0:
+        raise HTTPException(status_code=404, detail="规则不存在")
+    return {"ok": True, "id": rule_id, "pattern": pattern_str}
 
 
 @app.delete("/api/rules/{rule_id}")
@@ -1665,11 +2120,18 @@ async def delete_rule(rule_id: int):
 # ---------- 静态资源 ----------
 
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
-app.mount(
-    "/vendor",
-    StaticFiles(directory=os.path.join(BASE_DIR, "static", "vendor"), check_dir=False),
-    name="vendor",
-)
+_VENDOR_DIR = os.path.realpath(os.path.join(BASE_DIR, "static", "vendor"))
+
+
+@app.get("/vendor/{asset_path:path}")
+async def vendor_asset(asset_path: str):
+    """提供可选的第三方静态资源；目录未打包或文件缺失时返回干净的 404，避免 500 报错。"""
+    if not asset_path or not os.path.isdir(_VENDOR_DIR):
+        raise HTTPException(status_code=404, detail="Not Found")
+    candidate = os.path.realpath(os.path.join(_VENDOR_DIR, asset_path))
+    if not candidate.startswith(_VENDOR_DIR + os.sep) or not os.path.isfile(candidate):
+        raise HTTPException(status_code=404, detail="Not Found")
+    return FileResponse(candidate)
 
 
 @app.get("/")

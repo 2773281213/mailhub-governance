@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-import mail_client
+import connectors
 import providers
 from db import get_conn, get_setting, set_setting
 from security import decrypt, encrypt
@@ -504,13 +504,33 @@ def exchange_code(provider: str, code: str, verifier: str, redirect_uri: str,
 
 
 def refresh_provider_token(provider: str, refresh_token: str, client_id: str, scope: str) -> dict:
-    config = _browser_config(provider)
     if not client_id:
         raise OAuthError("该账户由已停用的旧登录方式创建，请重新登录", reauth_required=True)
-    if not config:
-        raise OAuthError("该服务商的 OAuth 客户端未配置", reauth_required=True)
-    if config["client_id"] != client_id:
+    config = _browser_config(provider)
+    spec = _OAUTH_SPECS.get(provider)
+    token_url = ""
+    client_secret = ""
+    public_client = False
+
+    if config and config["client_id"] == client_id:
+        token_url = config["token_url"]
+        client_secret = config["client_secret"]
+    elif provider == "outlook" and spec:
+        # 仅配置 MICROSOFT_CLIENT_ID（设备码公共客户端流，无 Client Secret）的账户
+        # 刷新令牌时不需要也不应发送 client_secret。
+        device_id = _device_client_id()
+        if not device_id and not config:
+            raise OAuthError("该服务商的 OAuth 客户端未配置", reauth_required=True)
+        if device_id and device_id == client_id:
+            token_url = spec["token_url"]
+            public_client = True
+        else:
+            raise OAuthError("OAuth 客户端配置已变化，请重新登录", reauth_required=True)
+    else:
+        if not config:
+            raise OAuthError("该服务商的 OAuth 客户端未配置", reauth_required=True)
         raise OAuthError("OAuth 客户端配置已变化，请重新登录", reauth_required=True)
+
     payload = {
         "client_id": client_id,
         "grant_type": "refresh_token",
@@ -518,16 +538,26 @@ def refresh_provider_token(provider: str, refresh_token: str, client_id: str, sc
     }
     if scope and provider == "outlook":
         payload["scope"] = scope
-    if config["client_secret"]:
-        payload["client_secret"] = config["client_secret"]
-    return _post_token(config["token_url"], payload)
+    if client_secret:
+        payload["client_secret"] = client_secret
+    try:
+        return _post_token(token_url, payload)
+    except OAuthError as exc:
+        # 设备码（公共客户端）签发的 refresh_token 在部署者后续补配了 client_secret 时，
+        # Microsoft Entra 会返回 AADSTS700025；此时自动回退为无 secret 的公共客户端刷新。
+        if provider == "outlook" and client_secret and not public_client \
+                and "aadsts700025" in str(exc).lower():
+            fallback_payload = dict(payload)
+            fallback_payload.pop("client_secret", None)
+            return _post_token(token_url, fallback_payload)
+        raise
 
 
 def probe_connection(account: dict, credential: str):
-    """在同一工作线程完成登录、选择收件箱和关闭，避免跨线程操作 imaplib。"""
+    """在同一工作线程完成登录、选择收件箱和关闭，避免跨线程操作底层会话。"""
     session = None
     try:
-        session = mail_client.open_session(account, credential)
+        session = connectors.open_session(account, credential, retry=False)
         session.select_inbox()
     finally:
         if session is not None:

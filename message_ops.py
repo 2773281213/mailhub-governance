@@ -190,5 +190,46 @@ def undo(conn, audit_row, *, push_read_state: bool) -> tuple[int, list[int]]:
             for group, flag in (([mid for mid, prev in pairs if not prev], 1),
                                ([mid for mid, prev in pairs if prev], -1)):
                 push_accounts += register_flag_push(conn, group, flag)
+    elif audit_row["action"] == "change_category":
+        prev_cat = payload.get("category")
+        mid = payload.get("id")
+        if mid and prev_cat:
+            restored += conn.execute(
+                """UPDATE messages
+                   SET category=?, importance=?, governance_source=?, governance_reason=?,
+                       risk_level=?, risk_reasons=?, bill_tier=?, bill_tier_locked=?
+                   WHERE id=?""",
+                (
+                    prev_cat,
+                    int(payload.get("importance") or 0),
+                    str(payload.get("governance_source") or ""),
+                    str(payload.get("governance_reason") or ""),
+                    str(payload.get("risk_level") or "none"),
+                    str(payload.get("risk_reasons") or ""),
+                    str(payload.get("bill_tier") or ""),
+                    int(payload.get("bill_tier_locked") or 0),
+                    int(mid),
+                ),
+            ).rowcount
+    elif audit_row["action"] == "batch_category":
+        for item in (payload.get("items") or [])[:500]:
+            mid = item.get("id")
+            prev_cat = item.get("category")
+            if mid and prev_cat:
+                restored += conn.execute(
+                    """UPDATE messages
+                       SET category=?, importance=?, governance_source=?, governance_reason=?,
+                           bill_tier=?, bill_tier_locked=?
+                       WHERE id=?""",
+                    (
+                        prev_cat,
+                        int(item.get("importance") or 0),
+                        str(item.get("governance_source") or ""),
+                        str(item.get("governance_reason") or ""),
+                        str(item.get("bill_tier") or ""),
+                        int(item.get("bill_tier_locked") or 0),
+                        int(mid),
+                    ),
+                ).rowcount
     conn.execute("UPDATE audit_log SET undone=1 WHERE id=?", (audit_row["id"],))
     return restored, push_accounts

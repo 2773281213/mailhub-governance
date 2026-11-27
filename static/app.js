@@ -1,16 +1,40 @@
-/* MailHub 前端逻辑：hash 路由单页应用 */
+/* MailHub 前端逻辑：hash 路由单页应用（零外部依赖原生图表、防钓鱼展示、人工纠偏与规则模拟器） */
 "use strict";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-let META = null;              // /api/me 返回的 providers / categories
-let inboxState = { category: "", account: 0, unread: -1, q: "", page: 1, selected: new Set(),
-  allMatching: false, total: 0, pageIds: [] };
-let otpTimer = null, statusTimer = null;
-let charts = [];
+let META = null;
+let inboxState = {
+  category: "", account: 0, unread: -1, hasAttach: -1, risk: "", q: "",
+  page: 1, selected: new Set(), allMatching: false, total: 0, pageIds: [], focusIdx: -1,
+};
+let auditState = { offset: 0, limit: 30, action: "", allowed: -1 };
+let ruleEditId = 0;
+let otpTimer = null, statusTimer = null, syncPollTimer = null;
 
-/* ---------- 基础设施 ---------- */
+/* ---------- 主题与基础设施 ---------- */
+
+const THEME_KEY = "mailhub.theme";
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const icoEl = $("#theme-ico"), lblEl = $("#theme-lbl");
+  if (icoEl) icoEl.textContent = theme === "dark" ? "☀" : "☾";
+  if (lblEl) lblEl.textContent = theme === "dark" ? "浅色" : "深色";
+  const metaTheme = $('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute("content", theme === "dark" ? "#0e1218" : "#eef3f9");
+}
+function initTheme() {
+  let saved = "";
+  try { saved = localStorage.getItem(THEME_KEY) || ""; } catch (e) {}
+  const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  applyTheme(saved === "dark" || saved === "light" ? saved : (prefersDark ? "dark" : "light"));
+}
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+  applyTheme(next);
+}
 
 async function api(path, opts = {}) {
   const res = await fetch("/api" + path, {
@@ -30,7 +54,6 @@ async function api(path, opts = {}) {
   return data;
 }
 
-// 点击只读输入框时全选内容（替代内联 onclick="this.select()"）
 document.addEventListener("click", ev => {
   if (ev.target instanceof HTMLInputElement && ev.target.classList.contains("select-on-click")) {
     ev.target.select();
@@ -42,11 +65,13 @@ function toast(msg, isErr = false) {
   t.textContent = msg;
   t.className = "toast" + (isErr ? " err" : "");
   clearTimeout(t._h);
-  t._h = setTimeout(() => t.classList.add("hidden"), 2600);
+  t._h = setTimeout(() => t.classList.add("hidden"), 2800);
 }
 
 function esc(s) {
-  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  return String(s ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
 }
 
 function fmtTime(ts) {
@@ -59,7 +84,13 @@ function fmtTime(ts) {
   return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 }
 
+function fmtDateTime(ts) {
+  if (!ts) return "—";
+  return new Date(ts * 1000).toLocaleString("zh-CN");
+}
+
 function ago(ts) {
+  if (!ts) return "从未";
   const s = Math.max(0, Date.now() / 1000 - ts);
   if (s < 60) return `${s | 0} 秒前`;
   if (s < 3600) return `${(s / 60) | 0} 分钟前`;
@@ -67,7 +98,77 @@ function ago(ts) {
   return `${(s / 86400) | 0} 天前`;
 }
 
+function copyText(text) {
+  (navigator.clipboard?.writeText(text) || Promise.reject()).then(
+    () => toast(`已复制: ${text}`),
+    () => {
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove(); toast(`已复制: ${text}`);
+    });
+}
+
+/* 防钓鱼发件人展示（与 Android 端 SECURITY.md 第八节一致）：
+   风险邮件或显示名内嵌其他邮箱地址时，主行强制展示真实发件地址，避免伪造显示名误导。 */
+const ADDR_IN_NAME_RE = /[\w.+-]+@([\w-]+\.[\w.-]+)/;
+function isRiskyMessage(m) {
+  return m?.category === "可疑" || m?.risk_level === "high" || m?.risk_level === "medium";
+}
+function isSpoofedSenderName(m) {
+  const name = String(m?.sender_name || "");
+  const addr = String(m?.sender_addr || "").toLowerCase();
+  const hit = ADDR_IN_NAME_RE.exec(name);
+  if (!hit) return false;
+  const realDom = addr.split("@")[1] || "";
+  return !!realDom && hit[1].toLowerCase() !== realDom;
+}
+function safeSenderDisplay(m) {
+  const spoofed = isSpoofedSenderName(m);
+  const risky = isRiskyMessage(m);
+  if (risky || spoofed) {
+    return {
+      text: m.sender_addr || m.sender_name || "(未知发件人)",
+      warn: true,
+      title: spoofed
+        ? `显示名「${m.sender_name}」与真实发件地址 ${m.sender_addr} 不符`
+        : `真实发件人：${m.sender_addr}`,
+    };
+  }
+  return {
+    text: m.sender_name || m.sender_addr || "(未知发件人)",
+    warn: false,
+    title: m.sender_addr || "",
+  };
+}
+function dedupeSnippet(subject, summary, snippet) {
+  const s = (summary || snippet || "").trim();
+  const sub = (subject || "").trim();
+  if (!s || s === sub || (sub.length >= 4 && s.startsWith(sub) && s.length <= sub.length + 2)) return "";
+  return s;
+}
+
 const MINISTRY_ORDER = ["吏部", "户部", "礼部", "兵部", "刑部", "工部"];
+const SOURCE_LABELS = {
+  rules: "本地规则", rule: "本地规则", ai: "AI 语义判定", ai_risk: "AI 风险识别",
+  security: "刑部安全扫描", fallback: "规则兜底回退", ai_disabled: "本地保守规则",
+  user: "人工修正",
+};
+const EVIDENCE_LABELS = {
+  bulk: "群发特征", attachment: "含附件", unsubscribe: "含退订头", otp: "含验证码",
+  financial: "财务信号", security: "安全信号", subscription: "订阅信号",
+  important_relationship: "重要往来", prompt_injection: "疑似提示注入", ai_consulted: "已交 AI 评估",
+};
+const ACTION_LABELS = {
+  soft_delete: "移入回收站", purge: "永久删除", read: "标为已读", unread: "标为未读",
+  restore: "回收站恢复", undo: "撤销操作", governance_run: "三省六部分拣",
+  change_category: "修正分类", batch_category: "批量改分类", apply_rules: "应用自定义规则",
+  bill_tier: "账单定级", delete_account: "删除账户", change_password: "修改管理密码",
+  revoke_session: "吊销设备会话", revoke_sessions: "退出其他设备", clean: "批量清理",
+};
+const ACTOR_LABELS = { user: "管理员", system: "系统", ai: "AI", rule: "规则", demo: "演示" };
+const FIELD_LABELS = { sender: "发件人", subject: "主题", body: "正文" };
+
+/* ---------- 三省六部卡片（仪表盘完整版 + 收件箱紧凑版） ---------- */
 
 function governanceCardHtml(status) {
   const last = status?.last_run;
@@ -94,7 +195,7 @@ function governanceCardHtml(status) {
         <span><b>${last?.processed_count || 0}</b> 上次处理</span>
         <span><b>${last?.fallback_count || 0}</b> 自动回退</span>
         <span><b>${last?.suspicious_count || 0}</b> 标记可疑</span>
-        <span class="governance-state">${esc(state)}</span>
+        <span class="governance-state">${esc(state)} <a href="#/safety?tab=runs">治理轨迹 →</a></span>
       </div>
       <div class="ministry-strip">
         ${MINISTRY_ORDER.map(m => `<span><b>${m}</b> ${counts[m] || 0}</span>`).join("")}
@@ -103,7 +204,25 @@ function governanceCardHtml(status) {
     </div>`;
 }
 
-/* 一键分拣：只处理待分拣邮件；没有待分拣时询问是否重新分拣最近 7 天 */
+function governanceCompactHtml(status) {
+  const last = status?.last_run;
+  const finished = last?.finished_ts || last?.started_ts || 0;
+  const state = status?.running ? "分拣进行中…"
+    : last ? `上次 ${ago(finished)}（处理 ${last.processed_count || 0} 封）` : "尚未运行";
+  return `
+    <div class="gov-bar">
+      <span class="gov-bar-seal">三省六部</span>
+      <span>待治理 <b>${status?.pending || 0}</b></span>
+      <span>可疑 <b>${last?.suspicious_count || 0}</b></span>
+      <span class="faint">${esc(state)}</span>
+      <div class="spacer"></div>
+      <a href="#/safety?tab=runs" class="link-btn">运行轨迹</a>
+      <button class="btn sm primary" data-governance-run ${status?.running ? "disabled" : ""}>
+        ${status?.running ? "分拣中…" : "一键分拣"}
+      </button>
+    </div>`;
+}
+
 const RESORT_DAYS = 7;
 function governanceSummary(run) {
   const parts = [`处理 ${run.processed_count || 0} 封`];
@@ -131,6 +250,7 @@ function bindGovernanceRun(root, refresh) {
   const button = $("[data-governance-run]", root);
   if (!button) return;
   button.addEventListener("click", async () => {
+    const orig = button.textContent;
     button.disabled = true;
     button.textContent = "三省会审中…";
     try {
@@ -140,22 +260,13 @@ function bindGovernanceRun(root, refresh) {
     } catch (e) {
       toast(e.message, true);
       button.disabled = false;
-      button.textContent = "一键自动分拣";
+      button.textContent = orig;
     }
   });
 }
 
-function copyText(text) {
-  (navigator.clipboard?.writeText(text) || Promise.reject()).then(
-    () => toast(`已复制: ${text}`),
-    () => {
-      const ta = document.createElement("textarea");
-      ta.value = text; document.body.appendChild(ta); ta.select();
-      document.execCommand("copy"); ta.remove(); toast(`已复制: ${text}`);
-    });
-}
+/* ---------- 图标与极简 Markdown ---------- */
 
-/* 内联描边图标：统一 24 格线稿，卡片标题与统计卡共用 */
 const ICONS = {
   sparkle: `<path d="M12 3.2 13.6 8 18.4 9.6 13.6 11.2 12 16 10.4 11.2 5.6 9.6 10.4 8Z"/><path d="M18.5 15.5 19.2 17.6 21.3 18.3 19.2 19 18.5 21.1 17.8 19 15.7 18.3 17.8 17.6Z"/>`,
   plug: `<path d="M9 3v5"/><path d="M15 3v5"/><path d="M6.5 8h11v3.2a5.5 5.5 0 0 1-11 0Z"/><path d="M12 16.7V21"/>`,
@@ -171,13 +282,11 @@ const ICONS = {
   inbox: `<rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3.5 7 7.3 5.2a2 2 0 0 0 2.4 0L20.5 7"/>`,
   dot: `<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/>`,
 };
-
 function ico(name, size = 17) {
   return `<svg class="ico" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none"
     stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ""}</svg>`;
 }
 
-/* 极简 markdown 渲染（摘要用）：标题/加粗/列表/换行 */
 function miniMd(src) {
   const lines = esc(src).split("\n");
   let out = "", inList = false;
@@ -193,15 +302,61 @@ function miniMd(src) {
   return out;
 }
 
-/* ---------- 登录 ---------- */
+/* ---------- 实时同步状态轮询 ---------- */
+
+function startSyncPolling() {
+  clearInterval(syncPollTimer);
+  let ticks = 0;
+  const pill = $("#sync-live-pill");
+  const check = async () => {
+    ticks++;
+    try {
+      const st = await api("/status");
+      const entries = Object.values(st || {});
+      const syncing = entries.filter(x => x.state === "syncing");
+      const errors = entries.filter(x => x.state === "error");
+      if (syncing.length) {
+        if (pill) {
+          pill.textContent = `同步中 (${syncing.length}) · ${syncing[0].msg || "连接中"}`;
+          pill.classList.remove("hidden");
+        }
+        if (!$("#view-accounts").classList.contains("hidden")) renderAccounts();
+      } else {
+        clearInterval(syncPollTimer); syncPollTimer = null;
+        if (pill) pill.classList.add("hidden");
+        refreshBadge();
+        if (!$("#view-accounts").classList.contains("hidden")) renderAccounts();
+        if (errors.length && ticks > 1) toast(`同步结束，${errors.length} 个账户失败`, true);
+        else if (ticks > 1) {
+          const totalNew = entries.reduce((sum, x) => sum + (x.new || 0), 0);
+          if (totalNew > 0) toast(`同步完成，新增 ${totalNew} 封邮件`);
+        }
+      }
+    } catch (e) {
+      clearInterval(syncPollTimer); syncPollTimer = null;
+      if (pill) pill.classList.add("hidden");
+    }
+    if (ticks >= 15) {
+      clearInterval(syncPollTimer); syncPollTimer = null;
+      if (pill) pill.classList.add("hidden");
+    }
+  };
+  check();
+  syncPollTimer = setInterval(check, 2000);
+}
+
+/* ---------- 登录与全局按钮 ---------- */
 
 function showLogin() {
+  clearInterval(syncPollTimer); syncPollTimer = null;
+  clearInterval(otpTimer); otpTimer = null;
   $("#app").classList.add("hidden");
   $("#login-view").classList.remove("hidden");
   $("#login-password").focus();
 }
 
 async function boot() {
+  initTheme();
   try {
     META = await api("/me");
     $("#login-view").classList.add("hidden");
@@ -229,9 +384,15 @@ $("#btn-logout").addEventListener("click", async () => {
 });
 
 $("#btn-sync-all").addEventListener("click", async () => {
-  await api("/sync-all", { method: "POST" });
-  toast("已触发全部账户同步");
+  try {
+    await api("/sync-all", { method: "POST" });
+    toast("已触发全部账户同步");
+    startSyncPolling();
+  } catch (e) { toast(e.message, true); }
 });
+
+$("#btn-theme").addEventListener("click", toggleTheme);
+$("#btn-shortcuts").addEventListener("click", openShortcutsModal);
 
 async function refreshBadge() {
   try {
@@ -248,33 +409,110 @@ async function refreshBadge() {
   } catch (e) {}
 }
 
+/* ---------- 键盘快捷键 ---------- */
+
+function openShortcutsModal() {
+  openModal(`
+    <h3>键盘快捷键</h3>
+    <table class="kbd-table">
+      <tr><td><kbd>Esc</kbd></td><td>关闭当前弹窗或邮件详情抽屉</td></tr>
+      <tr><td><kbd>/</kbd></td><td>在收件箱快速聚焦搜索框</td></tr>
+      <tr><td><kbd>j</kbd> / <kbd>↓</kbd></td><td>收件箱选中下一封邮件</td></tr>
+      <tr><td><kbd>k</kbd> / <kbd>↑</kbd></td><td>收件箱选中上一封邮件</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>打开当前聚焦的邮件</td></tr>
+      <tr><td><kbd>x</kbd></td><td>勾选/取消当前聚焦的邮件</td></tr>
+      <tr><td><kbd>r</kbd></td><td>刷新当前页面</td></tr>
+      <tr><td><kbd>?</kbd></td><td>打开本快捷键说明</td></tr>
+    </table>
+    <div class="ops"><button class="btn primary" id="kbd-close">知道了</button></div>`);
+  $("#kbd-close").addEventListener("click", closeModal);
+}
+
+function isTypingTarget(el) {
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
+
+function moveInboxFocus(delta) {
+  const rows = $$("#mail-container .mail-row");
+  if (!rows.length) return;
+  let next = inboxState.focusIdx + delta;
+  if (next < 0) next = 0;
+  if (next >= rows.length) next = rows.length - 1;
+  inboxState.focusIdx = next;
+  rows.forEach((r, i) => r.classList.toggle("kbd-focus", i === next));
+  rows[next].scrollIntoView({ block: "nearest" });
+}
+
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape") {
+    if (!$("#modal-mask").classList.contains("hidden")) { closeModal(); return; }
+    if (!$("#drawer").classList.contains("hidden")) { closeDrawer(); return; }
+    return;
+  }
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || isTypingTarget(ev.target)) return;
+  if ($("#app").classList.contains("hidden")) return;
+  if (!$("#modal-mask").classList.contains("hidden")) return;
+
+  if (ev.key === "?") { ev.preventDefault(); openShortcutsModal(); return; }
+  if (ev.key === "/") {
+    ev.preventDefault();
+    if ($("#view-inbox").classList.contains("hidden")) {
+      location.hash = "#/inbox";
+      setTimeout(() => $("#f-q")?.focus(), 120);
+    } else {
+      $("#f-q")?.focus();
+    }
+    return;
+  }
+  if (ev.key === "r") { ev.preventDefault(); route(); return; }
+  if (!$("#view-inbox").classList.contains("hidden") && $("#drawer").classList.contains("hidden")) {
+    if (ev.key === "j" || ev.key === "ArrowDown") { ev.preventDefault(); moveInboxFocus(1); }
+    else if (ev.key === "k" || ev.key === "ArrowUp") { ev.preventDefault(); moveInboxFocus(-1); }
+    else if (ev.key === "Enter" && inboxState.focusIdx >= 0) {
+      const row = $$("#mail-container .mail-row")[inboxState.focusIdx];
+      if (row) { ev.preventDefault(); openMail(+row.dataset.id); }
+    } else if (ev.key === "x" && inboxState.focusIdx >= 0) {
+      const row = $$("#mail-container .mail-row")[inboxState.focusIdx];
+      const cb = row?.querySelector(".sel-row");
+      if (cb) { ev.preventDefault(); cb.checked = !cb.checked; cb.dispatchEvent(new Event("change")); }
+    }
+  }
+});
+
 /* ---------- 路由 ---------- */
 
-const VIEWS = { dashboard: renderDashboard, inbox: renderInbox, otp: renderOtp,
-  accounts: renderAccounts, safety: renderSafety, settings: renderSettings };
+const VIEWS = {
+  dashboard: renderDashboard, inbox: renderInbox, otp: renderOtp,
+  accounts: renderAccounts, safety: renderSafety, settings: renderSettings,
+};
 
 function route() {
-  const name = (location.hash.replace("#/", "") || "dashboard").split("?")[0];
-  const view = VIEWS[name] ? name : "dashboard";
+  const [rawName, queryStr] = (location.hash.replace("#/", "") || "dashboard").split("?");
+  const view = VIEWS[rawName] ? rawName : "dashboard";
+  if (view === "safety" && queryStr) {
+    const tab = new URLSearchParams(queryStr).get("tab");
+    if (tab && ["risk", "trash", "audit", "sessions", "runs"].includes(tab)) safetyTab = tab;
+  }
   $$(".sidebar nav a").forEach(a => a.classList.toggle("active", a.dataset.view === view));
   $$(".view").forEach(v => v.classList.add("hidden"));
   $(`#view-${view}`).classList.remove("hidden");
-  charts.forEach(c => c.dispose()); charts = [];
   clearInterval(otpTimer); otpTimer = null;
   VIEWS[view]();
 }
 window.addEventListener("hashchange", route);
-window.addEventListener("resize", () => charts.forEach(c => c.resize()));
 
-/* ---------- 仪表盘 ---------- */
+/* ---------- 分类色与原生 SVG 图表 ---------- */
 
-/* 分类色（经色觉/对比度校验的浅色主题调色板，颜色跟随类目固定不变） */
-const CAT_COLORS = { "验证码": "#C77800", "重要": "#D93025", "账单": "#9334E6", "重要账单": "#9334E6", "一般账单": "#BB94EE", "安全": "#D01884", "可疑": "#8C1D18", "订阅": "#1E8E3E", "通知": "#1A73E8", "其他": "#6C74B8", "未分类": "#9AA0A6" };
-/* 堆叠顺序刻意隔开琥珀/红/绿等易混色相 */
+const CAT_COLORS = {
+  "验证码": "#C77800", "重要": "#D93025", "账单": "#9334E6", "重要账单": "#9334E6",
+  "一般账单": "#BB94EE", "安全": "#D01884", "可疑": "#8C1D18", "订阅": "#1E8E3E",
+  "通知": "#1A73E8", "其他": "#6C74B8", "未分类": "#9AA0A6",
+};
 const STACK_ORDER = ["验证码", "通知", "重要", "其他", "订阅", "一般账单", "重要账单", "安全", "可疑"];
-
-/* 账单按等级显示为「重要账单」「一般账单」；定级理由只记在日志里，界面只显示结果 */
 const BILL_TIERS = ["重要", "一般"];
+
 function catName(m) {
   return m.category === "账单" && BILL_TIERS.includes(m.bill_tier) ? `${m.bill_tier}账单` : m.category;
 }
@@ -282,7 +520,6 @@ function catBadge(m) {
   const name = catName(m);
   return `<span class="badge cat-${esc(name)}">${esc(name)}</span>`;
 }
-/* 收件箱分类筛选：账单拆成两项 */
 function inboxCategories() {
   return (META.categories || []).flatMap(c => (c === "账单" ? BILL_TIERS.map(t => `${t}账单`) : [c]));
 }
@@ -291,6 +528,158 @@ function categoryQuery(value) {
   return m ? { category: "账单", bill_tier: m[1] } : { category: value || "", bill_tier: "" };
 }
 
+function jumpToInbox(patch = {}) {
+  inboxState = {
+    ...inboxState,
+    category: "", account: 0, unread: -1, hasAttach: -1, risk: "", q: "", page: 1, focusIdx: -1,
+    ...patch,
+  };
+  if (location.hash === "#/inbox") renderInbox();
+  else location.hash = "#/inbox";
+}
+
+function renderDailySvgChart(container, days, daily) {
+  const activeCats = STACK_ORDER.filter(cat => daily.some(row => (row[cat] || 0) > 0));
+  const hiddenCats = new Set();
+
+  const draw = () => {
+    const visibleCats = activeCats.filter(c => !hiddenCats.has(c));
+    const totals = daily.map(row => visibleCats.reduce((sum, c) => sum + (row[c] || 0), 0));
+    const maxVal = Math.max(4, ...totals);
+    const step = maxVal <= 5 ? 1 : maxVal <= 20 ? 5 : Math.ceil(maxVal / 4 / 5) * 5;
+    const yMax = Math.max(step * 4, Math.ceil(maxVal / step) * step);
+
+    const W = 620, H = 224, padL = 34, padR = 10, padT = 12, padB = 26;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const n = Math.max(1, days.length);
+    const colW = plotW / n;
+    const barW = Math.min(22, Math.max(8, colW * 0.56));
+
+    const gridLines = [];
+    for (let i = 0; i <= 4; i++) {
+      const val = Math.round((yMax / 4) * i);
+      const y = padT + plotH - (plotH * i) / 4;
+      gridLines.push(
+        `<line class="svg-grid-line" x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}"/>`
+        + `<text class="svg-axis-label" x="${padL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end">${val}</text>`
+      );
+    }
+
+    const cols = days.map((day, idx) => {
+      const cx = padL + colW * idx + colW / 2;
+      const x = cx - barW / 2;
+      const row = daily[idx] || {};
+      let acc = 0;
+      const rects = [];
+      for (const cat of visibleCats) {
+        const v = row[cat] || 0;
+        if (!v) continue;
+        const h = (v / yMax) * plotH;
+        const y = padT + plotH - ((acc + v) / yMax) * plotH;
+        acc += v;
+        rects.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1.5, h - 0.8).toFixed(1)}" rx="2.5" fill="${CAT_COLORS[cat]}"/>`);
+      }
+      const showLbl = n <= 10 || idx % 2 === 0 || idx === n - 1;
+      const lbl = showLbl ? `<text class="svg-axis-label" x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(day)}</text>` : "";
+      return `<g class="svg-bar-col" data-day-idx="${idx}">
+        <rect class="bar-bg" x="${(padL + colW * idx).toFixed(1)}" y="${padT}" width="${colW.toFixed(1)}" height="${plotH}" rx="4"/>
+        ${rects.join("")}${lbl}
+      </g>`;
+    }).join("");
+
+    const legend = activeCats.length
+      ? `<div class="svg-legend">${activeCats.map(c =>
+          `<button type="button" class="svg-legend-item ${hiddenCats.has(c) ? "dim" : ""}" data-legend="${esc(c)}" title="点击隐藏或显示「${esc(c)}」">
+            <span class="svg-swatch" style="background:${CAT_COLORS[c]}"></span>${esc(c)}
+          </button>`).join("")}</div>`
+      : "";
+
+    container.innerHTML = `<div class="svg-chart-wrap">${legend}
+      <svg class="daily-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="近 14 天邮件量柱状图">
+        ${gridLines.join("")}${cols}
+      </svg>
+      <div class="svg-tooltip hidden" id="daily-tip"></div>
+    </div>`;
+
+    $$("[data-legend]", container).forEach(btn => btn.addEventListener("click", () => {
+      const c = btn.dataset.legend;
+      if (hiddenCats.has(c)) hiddenCats.delete(c);
+      else if (activeCats.length - hiddenCats.size > 1) hiddenCats.add(c);
+      draw();
+    }));
+
+    const tip = $("#daily-tip", container);
+    const wrap = $(".svg-chart-wrap", container);
+    $$(".svg-bar-col", container).forEach(g => {
+      const idx = +g.dataset.dayIdx;
+      g.addEventListener("mouseenter", ev => {
+        const row = daily[idx] || {};
+        const items = visibleCats.filter(c => row[c] > 0);
+        const total = items.reduce((s, c) => s + row[c], 0);
+        tip.innerHTML = `<div class="svg-tooltip-title">${esc(days[idx])} · 共 ${total} 封</div>`
+          + (items.length ? items.map(c =>
+              `<div class="svg-tooltip-row"><span class="lbl"><span class="svg-swatch" style="background:${CAT_COLORS[c]}"></span>${esc(c)}</span><b>${row[c]}</b></div>`).join("")
+            : `<div style="color:var(--faint)">当日无邮件</div>`);
+        tip.classList.remove("hidden");
+        const box = wrap.getBoundingClientRect();
+        const left = Math.min(box.width - 170, Math.max(6, ev.clientX - box.left + 12));
+        tip.style.left = `${left}px`;
+        tip.style.top = "36px";
+      });
+      g.addEventListener("mouseleave", () => tip.classList.add("hidden"));
+    });
+  };
+  draw();
+}
+
+function renderCategoryDonutChart(container, byCategory, onPick) {
+  const entries = STACK_ORDER
+    .filter(k => (byCategory[k] || 0) > 0)
+    .map(k => ({ name: k, value: byCategory[k], color: CAT_COLORS[k] || "#6C74B8" }))
+    .sort((a, b) => b.value - a.value);
+  const total = entries.reduce((s, x) => s + x.value, 0);
+  if (!total) {
+    container.innerHTML = `<div class="empty" style="padding:72px 0">还没有邮件数据</div>`;
+    return;
+  }
+  const r = 64, cx = 90, cy = 90, C = 2 * Math.PI * r;
+  let offset = 0;
+  const slices = entries.map(item => {
+    const frac = item.value / total;
+    const len = frac * C;
+    const gap = entries.length > 1 ? Math.min(2.2, len * 0.25) : 0;
+    const dash = `${Math.max(1, len - gap).toFixed(2)} ${(C - Math.max(1, len - gap)).toFixed(2)}`;
+    const seg = `<circle class="donut-slice" data-pick="${esc(item.name)}" cx="${cx}" cy="${cy}" r="${r}"
+      fill="none" stroke="${item.color}" stroke-width="24"
+      stroke-dasharray="${dash}" stroke-dashoffset="${(-offset).toFixed(2)}"><title>${esc(item.name)}：${item.value} 封 (${(frac * 100).toFixed(1)}%)</title></circle>`;
+    offset += len;
+    return seg;
+  }).join("");
+
+  const legendRows = entries.map(item => {
+    const pct = ((item.value / total) * 100).toFixed(0);
+    return `<button type="button" class="cat-legend-row" data-pick="${esc(item.name)}" title="点击查看「${esc(item.name)}」邮件">
+      <span class="svg-swatch" style="background:${item.color}"></span>
+      <span class="name">${esc(item.name)}</span>
+      <span class="cnt">${item.value}</span>
+      <span class="pct">${pct}%</span>
+    </button>`;
+  }).join("");
+
+  container.innerHTML = `<div class="cat-chart-layout">
+    <svg class="donut-svg" viewBox="0 0 180 180" role="img" aria-label="邮件分类分布环形图">
+      <g transform="rotate(-90 ${cx} ${cy})">${slices}</g>
+      <text class="donut-center-num" x="${cx}" y="${cy + 4}">${total}</text>
+      <text class="donut-center-lbl" x="${cx}" y="${cy + 22}">封邮件</text>
+    </svg>
+    <div class="cat-legend-list">${legendRows}</div>
+  </div>`;
+
+  $$("[data-pick]", container).forEach(el => el.addEventListener("click", () => onPick(el.dataset.pick)));
+}
+
+/* ---------- 仪表盘 ---------- */
+
 async function renderDashboard() {
   const el = $("#view-dashboard");
   el.innerHTML = `<h2>仪表盘</h2><div class="empty">加载中…</div>`;
@@ -298,28 +687,29 @@ async function renderDashboard() {
   try { [d, governanceStatus] = await Promise.all([api("/overview"), api("/governance/status")]); }
   catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   const s = d.stats;
+  const statCards = [
+    { k: "accent", n: s.today, l: "今日新邮件", i: "inbox", jump: "all" },
+    { k: "", n: s.unread, l: "未读", i: "dot", jump: "unread" },
+    { k: "warn", n: s.today_otp, l: "今日验证码", i: "key", jump: "otp" },
+    { k: "danger", n: s.important_unread, l: "未读重要/安全", i: "star", jump: "important" },
+    { k: "", n: s.total, l: "邮件总数", i: "chart", jump: "all" },
+  ];
   el.innerHTML = `
     <h2>仪表盘</h2>
     ${governanceCardHtml(governanceStatus)}
     <div class="grid stat-row">
-      ${[
-        { k: "accent", n: s.today, l: "今日新邮件", i: "inbox" },
-        { k: "", n: s.unread, l: "未读", i: "dot" },
-        { k: "warn", n: s.today_otp, l: "今日验证码", i: "key" },
-        { k: "danger", n: s.important_unread, l: "未读重要/安全", i: "star" },
-        { k: "", n: s.total, l: "邮件总数", i: "chart" },
-      ].map(c => `<div class="card stat-card ${c.k}">
+      ${statCards.map(c => `<div class="card stat-card clickable ${c.k}" data-jump="${c.jump}" tabindex="0" role="button" title="点击查看明细">
         <span class="stat-ico">${ico(c.i, 18)}</span>
         <div class="num">${c.n}</div><div class="lbl">${c.l}</div>
       </div>`).join("")}
     </div>
     <div class="grid dash-grid">
-      <div class="card"><h3>${ico("chart")} 近 14 天邮件量</h3><div id="chart-daily" class="chart"></div></div>
-      <div class="card"><h3>${ico("pie")} 分类分布</h3><div id="chart-cat" class="chart"></div></div>
+      <div class="card"><h3>${ico("chart")} 近 14 天邮件量 <small>点击图例可筛选分类</small></h3><div id="chart-daily" class="chart"></div></div>
+      <div class="card"><h3>${ico("pie")} 分类分布 <small>点击类目直达收件箱</small></h3><div id="chart-cat" class="chart"></div></div>
     </div>
-    <div class="grid dash-grid" style="margin-top:14px">
+    <div class="grid dash-grid" style="margin-top:16px">
       <div class="card">
-        <h3>${ico("star")} 重要邮件</h3>
+        <h3>${ico("star")} 重要与风险邮件</h3>
         <div class="mail-list" id="dash-important">
           ${d.important.length ? d.important.map(m => mailRowHtml(m, { selectable: false })).join("") : `<div class="empty">暂无重要邮件 ✨</div>`}
         </div>
@@ -328,80 +718,36 @@ async function renderDashboard() {
         <h3>${ico("news")} 今日晨报 ${d.ai_enabled ? `<button id="btn-gen-digest" class="btn sm" style="margin-left:auto">重新生成</button>` : ""}</h3>
         ${d.digest
           ? `<div class="digest-day">${esc(d.digest.day)}</div><div class="digest-md">${miniMd(d.digest.content)}</div>`
-          : `<div class="empty">${d.ai_enabled ? "尚未生成，每天 " + "早晨自动生成" : "在设置中启用 AI 后可自动生成每日晨报"}</div>`}
+          : `<div class="empty">${d.ai_enabled ? "尚未生成，每天早晨自动生成" : "在设置中启用 AI 后可自动生成每日晨报"}</div>`}
       </div>
     </div>`;
+
   bindGovernanceRun(el, renderDashboard);
   bindMailRows(el);
+  $$("[data-jump]", el).forEach(card => {
+    const go = () => {
+      const j = card.dataset.jump;
+      if (j === "otp") location.hash = "#/otp";
+      else if (j === "unread") jumpToInbox({ unread: 1 });
+      else if (j === "important") jumpToInbox({ category: "重要", unread: 1 });
+      else jumpToInbox({});
+    };
+    card.addEventListener("click", go);
+    card.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } });
+  });
+
   $("#btn-gen-digest")?.addEventListener("click", async ev => {
     ev.target.disabled = true; ev.target.textContent = "生成中…";
     try { await api("/digest/generate", { method: "POST" }); toast("晨报已生成"); renderDashboard(); }
     catch (e) { toast(e.message, true); ev.target.disabled = false; ev.target.textContent = "重新生成"; }
   });
 
-  // 图表（浅色主题：文字用墨色而非系列色，网格退后，段间留白色缝）
-  const INK_MUTED = "#5f6368", INK_FAINT = "#80868b", GRID = "#eceff4";
-  const dailyChart = echarts.init($("#chart-daily"), null, { renderer: "canvas" });
-  dailyChart.setOption({
-    backgroundColor: "transparent",
-    textStyle: { fontFamily: "Outfit, 'Segoe UI', 'Microsoft YaHei', sans-serif" },
-    tooltip: {
-      trigger: "axis",
-      backgroundColor: "#fff", borderColor: "#e4e9f0",
-      textStyle: { color: "#1f1f1f", fontSize: 12 },
-      extraCssText: "box-shadow:0 4px 12px rgba(60,64,67,.15);border-radius:12px",
-    },
-    legend: { textStyle: { color: INK_MUTED, fontSize: 11 }, itemWidth: 12, itemHeight: 8, icon: "roundRect" },
-    grid: { left: 36, right: 10, top: 36, bottom: 24 },
-    xAxis: {
-      type: "category", data: d.days,
-      axisLine: { lineStyle: { color: GRID } }, axisTick: { show: false },
-      axisLabel: { color: INK_FAINT, fontSize: 10.5 },
-    },
-    yAxis: {
-      type: "value",
-      splitLine: { lineStyle: { color: GRID } },
-      axisLabel: { color: INK_FAINT, fontSize: 10.5 },
-    },
-    series: STACK_ORDER.map(cat => ({
-      name: cat, type: "bar", stack: "all", barMaxWidth: 22,
-      itemStyle: { color: CAT_COLORS[cat], borderColor: "#ffffff", borderWidth: 1 },
-      data: d.daily.map(row => row[cat] || 0),
-    })),
-  });
-  const catData = STACK_ORDER.filter(k => s.by_category[k] > 0)
-    .map(k => ({ name: k, value: s.by_category[k], itemStyle: { color: CAT_COLORS[k] } }));
-  if (!catData.length) {
-    // 无数据时画空环会显示成一坨灰色，不如直接给文案
-    $("#chart-cat").innerHTML = `<div class="empty" style="padding:80px 0">还没有邮件数据</div>`;
-    charts = [dailyChart];
-    return;
-  }
-  const catChart = echarts.init($("#chart-cat"), null, { renderer: "canvas" });
-  catChart.setOption({
-    backgroundColor: "transparent",
-    textStyle: { fontFamily: "Outfit, 'Segoe UI', 'Microsoft YaHei', sans-serif" },
-    tooltip: {
-      trigger: "item", formatter: "{b}: {c} ({d}%)",
-      backgroundColor: "#fff", borderColor: "#e4e9f0",
-      textStyle: { color: "#1f1f1f", fontSize: 12 },
-      extraCssText: "box-shadow:0 4px 12px rgba(60,64,67,.15);border-radius:12px",
-    },
-    series: [{
-      type: "pie", radius: ["46%", "72%"], center: ["50%", "52%"],
-      label: { color: INK_MUTED, fontSize: 11, formatter: "{b} {c}" },
-      labelLine: { lineStyle: { color: GRID } },
-      itemStyle: { borderColor: "#ffffff", borderWidth: 2, borderRadius: 4 },
-      data: catData,
-    }],
-  });
-  charts = [dailyChart, catChart];
+  renderDailySvgChart($("#chart-daily"), d.days || [], d.daily || []);
+  renderCategoryDonutChart($("#chart-cat"), s.by_category || {}, cat => jumpToInbox({ category: cat }));
 }
 
 /* ---------- 收件箱 ---------- */
 
-/* 列表多选：表头「全选」（部分选中时显示半选）+ 每行复选框。
-   root 里需要一个 .sel-all-box 和若干 .sel-row[data-id]；返回选中 id 的 Set。 */
 function bindSelection(root, onChange = () => {}) {
   const all = $(".sel-all-box", root);
   const boxes = $$(".sel-row", root);
@@ -415,7 +761,6 @@ function bindSelection(root, onChange = () => {}) {
     onChange(selected, boxes.length);
   };
   boxes.forEach(cb => {
-    // 勾选框不触发整行/整卡的点击（打开邮件）
     cb.addEventListener("click", ev => ev.stopPropagation());
     cb.addEventListener("change", () => {
       cb.checked ? selected.add(+cb.dataset.id) : selected.delete(+cb.dataset.id);
@@ -442,17 +787,23 @@ function selAllHtml(label = "全选") {
 
 function mailRowHtml(m, opts = {}) {
   const selectable = opts.selectable !== false;
+  const sender = safeSenderDisplay(m);
+  const snip = dedupeSnippet(m.subject, m.summary, m.snippet);
+  const riskPill = m.risk_level === "high" ? `<span class="badge risk-high">高危</span>`
+    : m.risk_level === "medium" ? `<span class="badge risk-medium">中危</span>` : "";
   return `
   <div class="mail-row ${m.unread ? "unread" : ""}" data-id="${m.id}">
     ${selectable ? `<input type="checkbox" class="m-check sel-row" data-id="${m.id}" aria-label="选择这封邮件">` : ""}
     <span class="acc-dot" style="background:${esc(m.account_color || "#1a73e8")}" title="${esc(m.account_name || "")}"></span>
-    <span class="m-sender" title="${esc(m.sender_addr)}">${esc(m.sender_name || m.sender_addr)}</span>
+    <span class="m-sender ${sender.warn ? "spoofed" : ""}" title="${esc(sender.title)}">${sender.warn ? "⚠ " : ""}${esc(sender.text)}</span>
     <span class="m-main">
       ${catBadge(m)}
-      ${m.otp_code ? `<span class="m-otp" data-otp="${esc(m.otp_code)}" title="点击复制">${esc(m.otp_code)}</span>` : ""}
+      ${riskPill}
+      ${m.otp_code && !isRiskyMessage(m) ? `<span class="m-otp" data-otp="${esc(m.otp_code)}" title="点击复制">${esc(m.otp_code)}</span>` : ""}
       <span class="m-subject">${esc(m.subject || "(无主题)")}</span>
-      <span class="m-snippet">${esc(m.summary || m.snippet || "")}</span>
+      ${snip ? `<span class="m-snippet">${esc(snip)}</span>` : ""}
     </span>
+    ${m.has_attach ? `<span class="m-attach" title="含附件">📎</span>` : ""}
     <span class="m-time">${fmtTime(m.date_ts)}</span>
   </div>`;
 }
@@ -466,12 +817,13 @@ function bindMailRows(root) {
   }));
 }
 
-/* 收件箱批量栏：本页全选；本页全部选中且还有其他页时，可以「选择全部 N 封」 */
 function updateBatchBar() {
   const bar = $("#batch-bar");
   if (!bar) return;
   const n = inboxState.allMatching ? inboxState.total : inboxState.selected.size;
   $$("[data-batch]", bar).forEach(b => { b.disabled = !n; });
+  const catBtn = $("#btn-batch-cat");
+  if (catBtn) catBtn.disabled = !n;
   const info = $("#batch-info");
   const pageAll = inboxState.pageIds.length > 0 && inboxState.selected.size === inboxState.pageIds.length;
   if (inboxState.allMatching) {
@@ -479,7 +831,7 @@ function updateBatchBar() {
   } else if (pageAll && inboxState.total > inboxState.pageIds.length) {
     info.innerHTML = `已选本页 <b>${n}</b> 封 <button class="link-btn" id="sel-matching">选择全部 ${inboxState.total} 封</button>`;
   } else {
-    info.innerHTML = n ? `已选 <b>${n}</b> 封` : `<span class="faint">勾选邮件后可批量处理</span>`;
+    info.innerHTML = n ? `已选 <b>${n}</b> 封` : `<span class="faint">勾选邮件可批量操作</span>`;
   }
   $("#sel-matching")?.addEventListener("click", () => { inboxState.allMatching = true; updateBatchBar(); });
   $("#sel-clear")?.addEventListener("click", () => {
@@ -487,6 +839,11 @@ function updateBatchBar() {
     const all = $(".sel-all-box", bar);
     if (all) { all.checked = false; all.dispatchEvent(new Event("change")); }
   });
+}
+
+function hasActiveInboxFilters() {
+  return !!(inboxState.category || inboxState.account || inboxState.unread !== -1
+    || inboxState.hasAttach !== -1 || inboxState.risk || inboxState.q);
 }
 
 async function renderInbox() {
@@ -497,55 +854,95 @@ async function renderInbox() {
   ]);
   const cats = ["", ...inboxCategories()];
   el.innerHTML = `
-    <h2>收件箱</h2>
-    ${governanceCardHtml(governanceStatus)}
+    <h2>收件箱 <small style="color:var(--faint);font-size:12px">快捷键：/ 搜索 · j/k 移动 · Enter 打开 · ? 更多</small></h2>
+    ${governanceCompactHtml(governanceStatus)}
     <div class="toolbar">
       <div class="chips">${cats.map(c =>
-        `<button class="chip ${inboxState.category === c ? "active" : ""}" data-cat="${c}">${c || "全部"}</button>`).join("")}
+        `<button class="chip ${inboxState.category === c ? "active" : ""}" data-cat="${esc(c)}">${esc(c || "全部")}</button>`).join("")}
       </div>
       <div class="spacer"></div>
-      <select id="f-account"><option value="0">全部账户</option>
+      <button class="chip ${inboxState.hasAttach === 1 ? "active" : ""}" id="f-attach" title="仅看含附件邮件">📎 含附件</button>
+      <button class="chip chip-warn ${inboxState.risk === "any" ? "active" : ""}" id="f-risk" title="仅看检出风险的邮件">⚠ 有风险</button>
+      <select id="f-account" aria-label="按账户筛选"><option value="0">全部账户</option>
         ${accounts.map(a => `<option value="${a.id}" ${inboxState.account === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}
       </select>
-      <select id="f-unread">
+      <select id="f-unread" aria-label="按已读状态筛选">
         <option value="-1">全部状态</option>
         <option value="1" ${inboxState.unread === 1 ? "selected" : ""}>未读</option>
         <option value="0" ${inboxState.unread === 0 ? "selected" : ""}>已读</option>
       </select>
-      <input type="search" id="f-q" placeholder="搜索主题 / 发件人…" value="${esc(inboxState.q)}">
+      <span class="search-wrap">
+        <input type="search" id="f-q" placeholder="搜索主题 / 发件人 / 摘要…" value="${esc(inboxState.q)}" aria-label="搜索邮件">
+        <button type="button" class="search-clear ${inboxState.q ? "" : "hidden"}" id="f-q-clear" title="清空搜索" aria-label="清空搜索">✕</button>
+      </span>
+      ${hasActiveInboxFilters() ? `<button class="link-btn" id="f-reset">重置筛选</button>` : ""}
     </div>
     <div class="toolbar sel-bar" id="batch-bar">
       ${selAllHtml("全选本页")}
       <span class="sel-info" id="batch-info"></span>
       <button class="btn sm" data-batch="read">标为已读</button>
       <button class="btn sm" data-batch="unread">标为未读</button>
+      <span class="batch-cat-group">
+        <select id="batch-cat" aria-label="目标分类">${(META.categories || []).map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select>
+        <button class="btn sm" id="btn-batch-cat" disabled>改分类</button>
+      </span>
       <button class="btn sm danger" data-batch="delete">删除(仅本地)</button>
       <button class="btn sm danger" data-batch="delete-server">删除(含服务器)</button>
       <div class="spacer"></div>
-      <button class="btn sm" id="btn-clean-otp">🧹 一键清理验证码</button>
+      <button class="btn sm" id="btn-clean-otp">🧹 清理验证码</button>
     </div>
     <div id="mail-container"><div class="empty">加载中…</div></div>`;
 
   bindGovernanceRun(el, renderInbox);
-  $$(".chip", el).forEach(ch => ch.addEventListener("click", () => {
+  $$(".chip[data-cat]", el).forEach(ch => ch.addEventListener("click", () => {
     inboxState.category = ch.dataset.cat; inboxState.page = 1; renderInbox();
   }));
+  $("#f-attach").addEventListener("click", () => {
+    inboxState.hasAttach = inboxState.hasAttach === 1 ? -1 : 1; inboxState.page = 1; renderInbox();
+  });
+  $("#f-risk").addEventListener("click", () => {
+    inboxState.risk = inboxState.risk === "any" ? "" : "any"; inboxState.page = 1; renderInbox();
+  });
+  $("#f-reset")?.addEventListener("click", () => {
+    inboxState.category = ""; inboxState.account = 0; inboxState.unread = -1;
+    inboxState.hasAttach = -1; inboxState.risk = ""; inboxState.q = ""; inboxState.page = 1;
+    renderInbox();
+  });
   $("#f-account").addEventListener("change", ev => { inboxState.account = +ev.target.value; inboxState.page = 1; loadMails(); });
   $("#f-unread").addEventListener("change", ev => { inboxState.unread = +ev.target.value; inboxState.page = 1; loadMails(); });
   let qTimer;
   $("#f-q").addEventListener("input", ev => {
+    const val = ev.target.value;
+    $("#f-q-clear")?.classList.toggle("hidden", !val);
     clearTimeout(qTimer);
-    qTimer = setTimeout(() => { inboxState.q = ev.target.value.trim(); inboxState.page = 1; loadMails(); }, 400);
+    qTimer = setTimeout(() => { inboxState.q = val.trim(); inboxState.page = 1; loadMails(); }, 350);
+  });
+  $("#f-q-clear")?.addEventListener("click", () => {
+    $("#f-q").value = ""; $("#f-q-clear").classList.add("hidden");
+    inboxState.q = ""; inboxState.page = 1; loadMails(); $("#f-q").focus();
   });
   $$("[data-batch]", el).forEach(b => b.addEventListener("click", () => doBatch(b.dataset.batch)));
+  $("#btn-batch-cat").addEventListener("click", doBatchCategory);
   $("#btn-clean-otp").addEventListener("click", cleanOtpDialog);
   loadMails();
 }
 
+function inboxFilterParams(extra = {}) {
+  return new URLSearchParams({
+    ...categoryQuery(inboxState.category),
+    account: inboxState.account,
+    unread: inboxState.unread,
+    has_attach: inboxState.hasAttach,
+    risk: inboxState.risk,
+    q: inboxState.q,
+    ...extra,
+  });
+}
+
 async function loadMails() {
   const box = $("#mail-container");
-  inboxState.selected = new Set(); inboxState.allMatching = false; inboxState.pageIds = []; inboxState.total = 0;
-  // 「全选本页」在批量栏里，翻页时不重建：换成新节点，丢掉上一页绑定的监听
+  inboxState.selected = new Set(); inboxState.allMatching = false;
+  inboxState.pageIds = []; inboxState.total = 0; inboxState.focusIdx = -1;
   let allBox = $("#batch-bar .sel-all-box");
   if (allBox) {
     const fresh = allBox.cloneNode(true);
@@ -554,14 +951,11 @@ async function loadMails() {
     allBox.checked = false; allBox.indeterminate = false; allBox.disabled = false;
   }
   updateBatchBar();
-  const p = new URLSearchParams({
-    ...categoryQuery(inboxState.category), account: inboxState.account,
-    unread: inboxState.unread, q: inboxState.q, page: inboxState.page, page_size: 40,
-  });
+  const p = inboxFilterParams({ page: inboxState.page, page_size: 40 });
   let d;
   try { d = await api("/messages?" + p); } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   if (!d.items.length) {
-    box.innerHTML = `<div class="empty"><div class="big">🍃</div>没有邮件${META.accounts === 0 ? "，先去「账户」页添加邮箱吧" : ""}</div>`;
+    box.innerHTML = `<div class="empty"><div class="big">🍃</div>没有符合条件的邮件${META.accounts === 0 ? "，先去「账户」页添加邮箱吧" : ""}</div>`;
     if (allBox) allBox.disabled = true;
     return;
   }
@@ -575,9 +969,7 @@ async function loadMails() {
       <button class="btn sm" id="pg-next" ${inboxState.page >= pages ? "disabled" : ""}>下一页 ›</button>
     </div>`;
   bindMailRows(box);
-  // 表头的「全选本页」在批量栏里，行复选框在列表里：用共同的父节点绑定
   inboxState.selected = bindSelection($("#view-inbox"), selected => {
-    // 手动改动勾选后，「选择全部 N 封」随之取消
     if (inboxState.allMatching && selected.size < inboxState.pageIds.length) inboxState.allMatching = false;
     updateBatchBar();
   });
@@ -585,7 +977,13 @@ async function loadMails() {
   $("#pg-next").addEventListener("click", () => { inboxState.page++; loadMails(); });
 }
 
-/* 批量接口每次最多 500 封：选中更多时分批提交并汇总结果 */
+async function resolveSelectedIds() {
+  if (!inboxState.allMatching) return [...inboxState.selected];
+  const r = await api("/messages/ids?" + inboxFilterParams());
+  if (r.total > r.ids.length) toast(`一次最多处理 ${r.limit} 封，本次处理最新的 ${r.ids.length} 封`);
+  return r.ids;
+}
+
 async function batchInChunks(ids, body) {
   const total = { count: 0, blocked: [], errors: [] };
   for (let i = 0; i < ids.length; i += 500) {
@@ -598,16 +996,8 @@ async function batchInChunks(ids, body) {
 }
 
 async function doBatch(action) {
-  let ids = [...inboxState.selected];
-  if (inboxState.allMatching) {
-    const p = new URLSearchParams({ ...categoryQuery(inboxState.category), account: inboxState.account,
-      unread: inboxState.unread, q: inboxState.q });
-    try {
-      const r = await api("/messages/ids?" + p);
-      ids = r.ids;
-      if (r.total > r.ids.length) toast(`一次最多处理 ${r.limit} 封，本次处理最新的 ${r.ids.length} 封`);
-    } catch (e) { toast(e.message, true); return; }
-  }
+  let ids;
+  try { ids = await resolveSelectedIds(); } catch (e) { toast(e.message, true); return; }
   if (!ids.length) return;
   const server = action === "delete-server";
   const act = server ? "delete" : action;
@@ -618,6 +1008,22 @@ async function doBatch(action) {
     if (r.blocked.length) msg += `，${r.blocked.length} 封被安全策略保护未删除`;
     if (r.errors.length) msg += `，部分失败: ${r.errors[0]}`;
     toast(msg);
+    loadMails(); refreshBadge();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function doBatchCategory() {
+  let ids;
+  try { ids = await resolveSelectedIds(); } catch (e) { toast(e.message, true); return; }
+  if (!ids.length) return;
+  const category = $("#batch-cat").value;
+  try {
+    let count = 0;
+    for (let i = 0; i < ids.length; i += 500) {
+      const r = await api("/messages/batch-category", { method: "POST", body: { ids: ids.slice(i, i + 500), category } });
+      count += r.count || 0;
+    }
+    toast(`已将 ${count} 封邮件归类为「${category}」`);
     loadMails(); refreshBadge();
   } catch (e) { toast(e.message, true); }
 }
@@ -650,47 +1056,146 @@ function cleanOtpDialog() {
   });
 }
 
-/* ---------- 邮件详情 ---------- */
+/* ---------- 邮件详情抽屉（含人工纠偏 + 三省六部溯源） ---------- */
+
+function closeDrawer() {
+  $("#drawer").classList.add("hidden");
+  $("#drawer-mask").classList.add("hidden");
+  refreshBadge();
+}
+
+function renderEvidenceChips(ev) {
+  if (!ev || typeof ev !== "object") return "";
+  const chips = [];
+  for (const [k, label] of Object.entries(EVIDENCE_LABELS)) {
+    if (k in ev) {
+      const on = !!ev[k];
+      const cls = on ? (k === "prompt_injection" ? "ev-chip danger" : "ev-chip on") : "ev-chip";
+      if (on) chips.push(`<span class="${cls}">${esc(label)}</span>`);
+    }
+  }
+  if (ev.rule_category) chips.push(`<span class="ev-chip">规则初判：${esc(ev.rule_category)}</span>`);
+  if (ev.sender_kind === "automated") chips.push(`<span class="ev-chip">自动发件人</span>`);
+  return chips.length ? `<div class="ev-chips">${chips.join("")}</div>` : `<span class="faint">无额外特征信号</span>`;
+}
 
 async function openMail(id) {
   let m;
   try { m = await api(`/messages/${id}`); } catch (e) { toast(e.message, true); return; }
   const drawer = $("#drawer"), mask = $("#drawer-mask");
+  const spoofed = isSpoofedSenderName(m);
+  const risky = isRiskyMessage(m);
+  const srcLabel = SOURCE_LABELS[m.governance_source] || m.governance_source || "本地规则";
+  const senderDom = (m.sender_addr || "").split("@")[1] || "";
+
   drawer.innerHTML = `
     <div class="d-head">
       <div class="d-sub">${esc(m.subject || "(无主题)")}</div>
       <div class="d-meta">
         <span id="d-cat">${catBadge(m)}</span>
-        <span>${esc(m.sender_name || "")} &lt;${esc(m.sender_addr)}&gt;</span>
-        <span>${new Date(m.date_ts * 1000).toLocaleString("zh-CN")}</span>
+        <span title="真实发件人地址"><strong>${esc(m.sender_addr || "(未知)")}</strong>${m.sender_name && m.sender_name !== m.sender_addr ? `（显示名：${esc(m.sender_name)}${spoofed ? " ⚠与域不符" : ""}）` : ""}</span>
+        <span>${fmtDateTime(m.date_ts)}</span>
         <span style="color:${esc(m.account_color)}">● ${esc(m.account_name)}</span>
         ${m.has_attach ? "<span>📎 有附件（请去原邮箱下载）</span>" : ""}
       </div>
-      ${m.summary ? `<div class="d-meta" style="margin-top:6px">AI 摘要：${esc(m.summary)}${m.confidence ? `（置信度 ${(m.confidence * 100).toFixed(0)}%）` : ""}</div>` : ""}
-      ${m.ai_reason ? `<div class="d-meta">判定依据：${esc(m.ai_reason)}</div>` : ""}
-      ${m.risk_level && m.risk_level !== "none" ? `<div class="risk-banner risk-${esc(m.risk_level)}">⚠ 风险等级 ${esc(m.risk_level)}：${esc(m.risk_reasons || "")}<br><small>本站不会自动访问其中的链接或打开附件</small></div>` : ""}
+      ${m.summary ? `<div class="d-meta" style="margin-top:6px">摘要：${esc(m.summary)}${m.confidence ? `（置信度 ${(m.confidence * 100).toFixed(0)}%）` : ""}</div>` : ""}
+      <details class="d-gov-trace" id="d-gov-trace">
+        <summary>
+          <span>三省六部裁决溯源</span>
+          ${m.governance_ministry ? `<span class="badge cat-通知">${esc(m.governance_ministry)}</span>` : ""}
+          <span class="badge cat-未分类">${esc(srcLabel)}</span>
+          <span style="font-weight:400;color:var(--muted)">${esc(m.governance_reason || m.ai_reason || "点击查看详细证据与轨迹")}</span>
+        </summary>
+        <div class="d-gov-trace-body" id="d-gov-trace-body"><span class="faint">加载决策轨迹…</span></div>
+      </details>
+      ${m.risk_level && m.risk_level !== "none" ? `<div class="risk-banner risk-${esc(m.risk_level)}" id="d-risk-banner">⚠ 风险等级 ${esc(m.risk_level)}：${esc(m.risk_reasons || "")}<br><small>本站不会自动访问其中的链接或打开附件</small></div>` : ""}
     </div>
-    ${m.category === "账单" ? `<div class="d-bill-tier">
+    ${m.body_truncated ? `<div class="d-truncated-banner">这封邮件较大，本地只同步了开头部分（前 1MB 正文）；查看完整内容或附件请前往原邮箱网页版。</div>` : ""}
+    <div class="d-cat-bar">
+      <span>修正分类</span>
+      <select id="d-fix-cat" aria-label="修改邮件分类">${(META.categories || []).map(c =>
+        `<option value="${esc(c)}" ${m.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      ${m.sender_addr ? `<select id="d-fix-rule" aria-label="是否同时创建规则">
+        <option value="">仅改本封</option>
+        <option value="sender">以后同发件人都归此类</option>
+        ${senderDom ? `<option value="domain">以后 @${esc(senderDom)} 都归此类</option>` : ""}
+      </select>` : ""}
+      ${m.risk_level && m.risk_level !== "none" ? `<label class="inline-chk"><input type="checkbox" id="d-clear-risk"> 确认非风险</label>` : ""}
+      <button class="btn sm primary" id="d-fix-go">应用</button>
+    </div>
+    ${m.category === "账单" ? `<div class="d-bill-tier" id="d-bill-row">
       <span>账单等级</span>
       <div class="seg" role="group" aria-label="账单等级">${BILL_TIERS.map(t =>
         `<button class="seg-btn ${m.bill_tier === t ? "active" : ""}" data-bill-tier="${t}">${t}</button>`).join("")}</div>
       <label class="d-bill-similar"><input type="checkbox" id="d-bill-similar" checked> 同类邮件以后都这样</label>
     </div>` : ""}
-    ${m.otp_code ? `<div class="d-otp-line"><span>验证码</span><span class="code">${esc(m.otp_code)}</span>
+    ${m.otp_code && !risky ? `<div class="d-otp-line"><span>验证码</span><span class="code">${esc(m.otp_code)}</span>
       <button class="btn sm" id="d-copy-otp">复制</button></div>` : ""}
     <div class="d-ops">
       <button class="btn sm" id="d-unread">标为未读</button>
       <button class="btn sm danger" id="d-del">删除(仅本地)</button>
       <button class="btn sm danger" id="d-del-server">删除(含服务器)</button>
       <div style="flex:1"></div>
-      <button class="btn sm" id="d-close">关闭 ✕</button>
+      <button class="btn sm" id="d-close">关闭 ✕ (Esc)</button>
     </div>
     <div class="d-body" id="d-body"></div>`;
-  // HTML 邮件放进沙箱 iframe（禁脚本），纯文本直接展示
+
+  // 懒加载三省六部裁决历史
+  let traceLoaded = false;
+  $("#d-gov-trace").addEventListener("toggle", async ev => {
+    if (!ev.target.open || traceLoaded) return;
+    traceLoaded = true;
+    const box = $("#d-gov-trace-body");
+    try {
+      const data = await api(`/messages/${id}/decisions`);
+      const list = data.decisions || [];
+      if (!list.length) {
+        box.innerHTML = `<div class="faint">当前主责：${esc(data.current.governance_ministry || "未分配")} · 来源：${esc(SOURCE_LABELS[data.current.governance_source] || data.current.governance_source || "本地规则")}（尚无历史裁决批次记录）</div>`;
+        return;
+      }
+      box.innerHTML = list.map((it, idx) => `
+        <div class="trace-item">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px">
+            <strong>#${list.length - idx}</strong>
+            <span class="badge cat-通知">${esc(it.ministry)}</span>
+            <span>${esc(it.category_before || "未分类")} → <b>${esc(it.category_after)}</b></span>
+            <span class="faint">${esc(SOURCE_LABELS[it.source] || it.source)} · 置信度 ${(Number(it.confidence || 0) * 100).toFixed(0)}%${it.fallback ? " · 已回退" : ""}</span>
+            <span style="margin-left:auto" class="faint">${fmtDateTime(it.ts)}</span>
+          </div>
+          <div style="color:var(--muted);margin-bottom:5px">${esc(it.reason || "")}</div>
+          ${renderEvidenceChips(it.evidence)}
+        </div>`).join("");
+    } catch (e) {
+      box.innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    }
+  });
+
+  // 人工修正分类
+  $("#d-fix-go").addEventListener("click", async ev => {
+    const targetCat = $("#d-fix-cat").value;
+    const createRule = $("#d-fix-rule")?.value || "";
+    const clearRisk = !!$("#d-clear-risk")?.checked;
+    ev.target.disabled = true;
+    try {
+      const r = await api(`/messages/${id}/category`, {
+        method: "POST",
+        body: { category: targetCat, create_rule: createRule, clear_risk: clearRisk },
+      });
+      toast(`已修正为「${r.display_category}」` + (r.rule_id ? `并建立规则 #${r.rule_id}` : "") + "（可在审计日志撤销）");
+      openMail(id);
+      if (!$("#view-inbox").classList.contains("hidden")) loadMails();
+      if (!$("#view-safety").classList.contains("hidden")) renderSafety();
+      refreshBadge();
+    } catch (e) {
+      toast(e.message, true);
+      ev.target.disabled = false;
+    }
+  });
+
+  // HTML 正文放进全沙箱 iframe，默认拦截外部图片
   const body = $("#d-body");
   if (m.body_html) {
-    // 默认拦截一切外部资源：追踪像素会暴露"已读"时间与 IP，需用户显式放行
-    const renderHtml = (allowRemote) => {
+    const renderHtml = allowRemote => {
       body.innerHTML = "";
       if (!allowRemote) {
         const bar = document.createElement("div");
@@ -701,7 +1206,7 @@ async function openMail(id) {
       }
       const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:${allowRemote ? " https:" : ""}; style-src 'unsafe-inline'">`;
       const iframe = document.createElement("iframe");
-      iframe.setAttribute("sandbox", "");   // 全沙箱：禁脚本/表单/弹窗/同源
+      iframe.setAttribute("sandbox", "");
       iframe.setAttribute("referrerpolicy", "no-referrer");
       iframe.srcdoc = csp + `<base target="_blank"><meta charset="utf-8"><style>body{font-family:sans-serif;margin:16px;word-break:break-word}img{max-width:100%}</style>` + m.body_html;
       body.appendChild(iframe);
@@ -711,17 +1216,19 @@ async function openMail(id) {
   } else {
     body.innerHTML = `<pre class="plain">${esc(m.body_text || "(无内容)")}</pre>`;
   }
+
   drawer.classList.remove("hidden"); mask.classList.remove("hidden");
-  const close = () => { drawer.classList.add("hidden"); mask.classList.add("hidden"); refreshBadge(); };
-  mask.onclick = close;
-  $("#d-close").addEventListener("click", close);
+  mask.onclick = closeDrawer;
+  $("#d-close").addEventListener("click", closeDrawer);
   $("#d-copy-otp")?.addEventListener("click", () => copyText(m.otp_code));
+
   $$("[data-bill-tier]", drawer).forEach(b => b.addEventListener("click", async () => {
     const tier = b.dataset.billTier;
     if (tier === m.bill_tier) return;
     try {
-      const r = await api(`/messages/${id}/bill-tier`, { method: "POST",
-        body: { tier, similar: $("#d-bill-similar").checked } });
+      const r = await api(`/messages/${id}/bill-tier`, {
+        method: "POST", body: { tier, similar: $("#d-bill-similar").checked },
+      });
       m.bill_tier = tier;
       $$("[data-bill-tier]", drawer).forEach(x => x.classList.toggle("active", x.dataset.billTier === tier));
       $("#d-cat").innerHTML = catBadge(m);
@@ -729,26 +1236,29 @@ async function openMail(id) {
       if (!$("#view-inbox").classList.contains("hidden")) loadMails();
     } catch (e) { toast(e.message, true); }
   }));
+
   $("#d-unread").addEventListener("click", async () => {
-    await api("/messages/batch", { method: "POST", body: { ids: [id], action: "unread", server: true } }).catch(() => {});
-    toast("已标为未读"); close();
+    await api("/messages/batch", { method: "POST", body: { ids: [id], action: "unread", server: false } }).catch(() => {});
+    toast("已标为未读"); closeDrawer();
     if (!$("#view-inbox").classList.contains("hidden")) loadMails();
   });
+
   const del = async server => {
     if (!confirm(server ? "永久删除？将同时从邮箱服务器删除，此操作不可撤销。" : "移入回收站？可在「回收站」中恢复。")) return;
-    const send = override => api("/messages/batch", { method: "POST", body: {
-      ids: [id], action: "delete", server, confirmed: true, override_protection: override } });
+    const send = override => api("/messages/batch", {
+      method: "POST", body: { ids: [id], action: "delete", server, confirmed: true, override_protection: override },
+    });
     try {
       try {
         await send(false);
       } catch (e) {
-        // 受保护邮件（账单/安全/重要/带附件）需要针对这一封单独再确认一次
         if (!(e.status === 403 && e.protected)) throw e;
         if (!confirm(`这封邮件受保护：${e.message.replace(/^操作被安全策略拦截：/, "")}\n\n仍要删除这一封吗？`)) return;
         await send(true);
       }
-      toast(server ? "已永久删除" : "已移入回收站"); close();
+      toast(server ? "已永久删除" : "已移入回收站"); closeDrawer();
       if (!$("#view-inbox").classList.contains("hidden")) loadMails();
+      if (!$("#view-safety").classList.contains("hidden")) renderSafety();
     } catch (e) { toast(e.message, true); }
   };
   $("#d-del").addEventListener("click", () => del(false));
@@ -763,19 +1273,25 @@ async function renderOtp() {
     let list;
     try { list = await api("/otp"); } catch (e) { return; }
     el.innerHTML = `
-      <h2>验证码看板 <small style="color:var(--muted);font-size:12px;font-weight:400">15 秒自动刷新 · 点码即复制</small></h2>
+      <h2>验证码看板 <small style="color:var(--muted);font-size:12px">15 秒自动刷新 · 点码即复制</small></h2>
       ${list.length ? `<div class="grid otp-grid">${list.map(o => {
         const hot = Date.now() / 1000 - o.date_ts < 300;
-        return `<div class="card otp-card ${hot ? "hot" : ""}">
-          <div class="meta" style="color:${esc(o.account_color)}">● ${esc(o.account_name)}</div>
+        const risky = o.risk_level === "high" || o.risk_level === "medium";
+        return `<div class="card otp-card ${hot && !risky ? "hot" : ""}">
+          <div class="meta" style="color:${esc(o.account_color)}">● ${esc(o.account_name)}${risky ? ' <span class="badge risk-high">风险</span>' : ""}</div>
           <div class="code" data-otp="${esc(o.otp_code)}" title="点击复制">${esc(o.otp_code)}</div>
-          <div class="meta" title="${esc(o.subject)}">${esc(o.sender_addr)}</div>
-          <div class="meta">${esc(o.subject || "")}</div>
+          <div class="meta" title="${esc(o.sender_addr)}">${esc(o.sender_addr)}</div>
+          <div class="meta" title="${esc(o.subject)}">${esc(o.subject || "")}</div>
           <div class="fresh">${ago(o.date_ts)}</div>
+          <div class="otp-card-foot">
+            <button class="link-btn" data-otp-copy="${esc(o.otp_code)}">复制验证码</button>
+            <button class="link-btn" data-otp-open="${o.id}">查看原邮件 →</button>
+          </div>
         </div>`;
       }).join("")}</div>`
       : `<div class="empty"><div class="big">⚿</div>暂无验证码邮件</div>`}`;
-    $$(".otp-card .code", el).forEach(c => c.addEventListener("click", () => copyText(c.dataset.otp)));
+    $$("[data-otp], [data-otp-copy]", el).forEach(c => c.addEventListener("click", () => copyText(c.dataset.otp || c.dataset.otpCopy)));
+    $$("[data-otp-open]", el).forEach(b => b.addEventListener("click", () => openMail(+b.dataset.otpOpen)));
   };
   await load();
   otpTimer = setInterval(load, 15000);
@@ -788,23 +1304,26 @@ async function renderAccounts() {
   let accounts;
   try { accounts = await api("/accounts"); } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   el.innerHTML = `
-    <h2>邮箱账户 <button class="btn primary sm" id="btn-add-acc" style="float:right">＋ 添加账户</button></h2>
+    <h2>邮箱账户 <button class="btn primary sm" id="btn-add-acc" style="margin-left:auto">＋ 添加账户</button></h2>
     ${accounts.length ? `<div class="grid acc-grid">${accounts.map(a => {
       const st = a.sync_state || {};
+      const stateCls = st.state === "error" ? "error" : st.state === "syncing" ? "syncing" : "";
+      const retryNote = st.next_retry_ts && st.next_retry_ts > Date.now() / 1000
+        ? `连续失败 ${st.failures} 次，自动轮询退避中（可随时手动重试）` : "";
       return `<div class="card acc-card">
         <div class="head">
           <span class="dot" style="background:${esc(a.color)}"></span>
-          <div><div class="name">${esc(a.name)} <span class="state-dot ${st.state === "error" ? "error" : st.state === "syncing" ? "syncing" : ""}"></span></div>
+          <div style="min-width:0"><div class="name">${esc(a.name)} <span class="state-dot ${stateCls}"></span>${st.state === "syncing" ? `<span class="state-msg">${esc(st.msg || "同步中…")}</span>` : ""}</div>
           <div class="email">${esc(a.email)} · ${esc(META.providers[a.provider]?.label || a.provider)}${a.enabled ? "" : " · <b style='color:var(--amber)'>已停用</b>"}</div></div>
         </div>
         <div class="stats">
           <span>邮件 <b>${a.total}</b></span><span>未读 <b>${a.unread}</b></span>
           <span>上次同步 <b>${a.last_sync ? ago(a.last_sync) : "从未"}</b></span>
         </div>
-        ${a.last_error ? `<div class="err">⚠ ${esc(a.last_error)}</div>` : ""}
+        ${a.last_error ? `<div class="err">⚠ ${esc(a.last_error)}${retryNote ? `<br><small>${esc(retryNote)}</small>` : ""}</div>` : ""}
         ${a.auth_type === "oauth" && a.oauth_reauth_required ? `<div class="err">⚠ 授权已失效，需要重新登录该账户</div>` : ""}
         <div class="ops">
-          <button class="btn sm" data-op="sync" data-id="${a.id}">↻ 同步</button>
+          <button class="btn sm" data-op="sync" data-id="${a.id}" ${!a.enabled ? "disabled" : ""}>↻ 同步</button>
           <button class="btn sm" data-op="test" data-id="${a.id}">测试连接</button>
           ${a.auth_type === "oauth" ? `<button class="btn sm" data-op="reauth" data-id="${a.id}">重新授权</button>` : ""}
           <button class="btn sm" data-op="edit" data-id="${a.id}">编辑</button>
@@ -816,17 +1335,17 @@ async function renderAccounts() {
   $("#btn-add-acc").addEventListener("click", () => accountModal());
   $$("[data-op]", el).forEach(b => b.addEventListener("click", async () => {
     const id = +b.dataset.id, op = b.dataset.op;
-    if (op === "sync") { await api(`/accounts/${id}/sync`, { method: "POST" }); toast("已触发同步"); setTimeout(renderAccounts, 1500); }
+    if (op === "sync") {
+      await api(`/accounts/${id}/sync`, { method: "POST" });
+      toast("已触发同步，正在拉取最新状态…");
+      startSyncPolling();
+    }
     if (op === "test") {
       b.disabled = true; b.textContent = "测试中…";
       const r = await api(`/accounts/${id}/test`, { method: "POST" }).catch(e => ({ ok: false, msg: e.message }));
       toast(r.ok ? "✓ 连接正常" : r.msg, !r.ok); renderAccounts();
     }
-    if (op === "edit") {
-      const acc = accounts.find(x => x.id === id);
-      accountModal(acc);
-    }
-    if (op === "reauth") accountModal(accounts.find(x => x.id === id));
+    if (op === "edit" || op === "reauth") accountModal(accounts.find(x => x.id === id));
     if (op === "del" && confirm("删除该账户？本地已同步的邮件也会一并删除（不影响邮箱服务器）")) {
       await api(`/accounts/${id}`, { method: "DELETE" }); toast("已删除"); renderAccounts();
     }
@@ -834,10 +1353,7 @@ async function renderAccounts() {
 }
 
 const METHOD_TAGS = {
-  oauth_browser: "OAuth 登录",
-  oauth_device: "设备码登录",
-  app_password: "授权码",
-  password: "密码",
+  oauth_browser: "OAuth 登录", oauth_device: "设备码登录", app_password: "授权码", password: "密码",
 };
 
 function detectAccountProvider(email, providers) {
@@ -849,12 +1365,12 @@ function detectAccountProvider(email, providers) {
   return "custom";
 }
 
-// OAuth 弹窗完成后，回调页通过 postMessage 通知这里（只接受同源消息）
 window.addEventListener("message", ev => {
   if (ev.origin !== location.origin || ev.data?.type !== "mailhub-oauth") return;
   if (ev.data.ok) {
     closeModal();
     toast("邮箱登录成功，正在同步…");
+    startSyncPolling();
     if (!$("#view-accounts").classList.contains("hidden")) renderAccounts();
   } else {
     const status = $("#ac-status");
@@ -863,12 +1379,6 @@ window.addEventListener("message", ev => {
   }
 });
 
-/**
- * 添加、编辑和重新授权共用的账户弹窗。
- * 认证方式完全来自后端 /api/oauth/providers 的 methods 列表：
- * oauth_browser（弹窗登录）、oauth_device（设备码）、app_password / password（授权码或密码）。
- */
-/* 账户弹窗里「去设置」直接展开对应的设置分区 */
 function settingsLink(provider) {
   const section = { gmail: "google", outlook: "microsoft" }[provider];
   return section ? `#/settings?open=${section}` : "#/settings";
@@ -951,7 +1461,6 @@ async function accountModal(acc = null) {
       $("#ac-device-start").addEventListener("click", () => startDeviceOAuth(oauthPayload()));
       return;
     }
-    // app_password / password
     const isOAuthAccount = editing && acc.auth_type === "oauth";
     const steps = (method.steps || []).map(s => `<li>${esc(s)}</li>`).join("");
     const links = (method.links || []).filter(l => /^https:\/\//i.test(l.url || ""));
@@ -967,7 +1476,7 @@ async function accountModal(acc = null) {
       </div>` : ""}
       ${providerKey() === "custom" ? `
         <label class="field"><span>IMAP 服务器（SSL）</span><input id="ac-host" value="${esc(acc?.imap_host || "")}" placeholder="imap.example.com"></label>
-        <label class="field"><span>端口</span><input id="ac-port" type="number" value="${acc?.imap_port || 993}"></label>` : ""}
+        <label class="field"><span>端口</span><input id="ac-port" type="number" value="${acc?.imap_port || 993}" min="1" max="65535"></label>` : ""}
       <label class="field"><span>${esc(method.input_label || "密码")}${editing && !isOAuthAccount ? "（留空则不修改）" : ""}</span>
         <input id="ac-secret" type="password" autocomplete="new-password" placeholder="不会在页面中回显"></label>
       ${isOAuthAccount ? `<div class="provider-help">保存后该账户将从 OAuth 改为用${esc(method.input_label)}登录。</div>` : ""}
@@ -993,7 +1502,6 @@ async function accountModal(acc = null) {
     const methods = p.methods || [];
     let chosen = current.provider === key ? current.method : "";
     if (!methods.some(m => m.type === chosen)) {
-      // 编辑时默认显示该账户现在使用的方式
       const preferOAuth = !editing || acc.auth_type === "oauth";
       const match = methods.find(m => m.type.startsWith("oauth") === preferOAuth);
       chosen = (match || methods[0] || {}).type || "";
@@ -1024,7 +1532,7 @@ async function accountModal(acc = null) {
     ev.target.disabled = true; ev.target.textContent = "正在测试连接…";
     try {
       await api("/accounts", { method: "POST", body });
-      closeModal(); toast("连接成功，账户已添加并开始同步"); renderAccounts();
+      closeModal(); toast("连接成功，账户已添加并开始同步"); startSyncPolling(); renderAccounts();
     } catch (e) {
       setStatus(`<div class="err">${esc(e.message)}</div>`);
       ev.target.disabled = false; ev.target.textContent = "测试连接并添加";
@@ -1058,7 +1566,6 @@ async function accountModal(acc = null) {
 
 async function startBrowserOAuth(payload) {
   if (!payload.email.includes("@")) { toast("请填写完整邮箱地址", true); return; }
-  // 弹窗必须在点击事件里同步打开，否则会被浏览器拦截；拿到授权地址后再跳转
   const popup = window.open("about:blank", "mailhub-oauth", "popup=yes,width=560,height=720");
   const status = $("#ac-status");
   try {
@@ -1095,7 +1602,7 @@ async function startDeviceOAuth(payload) {
   let interval = dc.interval || 5;
   const poll = async () => {
     const state = $("#ac-device-state");
-    if (!state) return;                       // 弹窗已关闭
+    if (!state) return;
     if (Date.now() > deadline) {
       state.textContent = "设备码已过期，请重新获取";
       if (startBtn) startBtn.disabled = false;
@@ -1103,12 +1610,8 @@ async function startDeviceOAuth(payload) {
     }
     try {
       const r = await api("/oauth/outlook/device/poll", { method: "POST", body: { transaction_id: dc.transaction_id } });
-      if (r.pending) {
-        interval = r.interval || interval;
-        setTimeout(poll, interval * 1000);
-        return;
-      }
-      closeModal(); toast("授权成功，正在同步…"); renderAccounts();
+      if (r.pending) { interval = r.interval || interval; setTimeout(poll, interval * 1000); return; }
+      closeModal(); toast("授权成功，正在同步…"); startSyncPolling(); renderAccounts();
     } catch (e) {
       state.textContent = "授权失败：" + e.message;
       if (startBtn) startBtn.disabled = false;
@@ -1117,18 +1620,21 @@ async function startDeviceOAuth(payload) {
   setTimeout(poll, interval * 1000);
 }
 
-
-/* ---------- 安全中心：自动风险观察 / 回收站 / 审计与撤销 ---------- */
+/* ---------- 安全中心：风险观察 / 回收站 / 审计与撤销 / 已登录设备 / 治理轨迹 ---------- */
 
 let safetyTab = "risk";
 
 async function renderSafety() {
   const el = $("#view-safety");
+  const tabs = [
+    ["risk", "风险观察"], ["trash", "回收站"], ["audit", "审计与撤销"],
+    ["sessions", "已登录设备"], ["runs", "治理轨迹"],
+  ];
   el.innerHTML = `
     <h2>安全中心</h2>
     <div class="toolbar"><div class="chips">
-      ${[["risk", "风险观察"], ["trash", "回收站"], ["audit", "审计与撤销"]]
-        .map(([k, label]) => `<button class="chip ${safetyTab === k ? "active" : ""}" data-tab="${k}">${label}</button>`).join("")}
+      ${tabs.map(([k, label]) =>
+        `<button class="chip ${safetyTab === k ? "active" : ""}" data-tab="${k}">${label}</button>`).join("")}
     </div></div>
     <div id="safety-body"><div class="empty">加载中…</div></div>`;
   $$("[data-tab]", el).forEach(b => b.addEventListener("click", () => {
@@ -1138,7 +1644,9 @@ async function renderSafety() {
   try {
     if (safetyTab === "risk") await paintRisk(box);
     else if (safetyTab === "trash") await paintTrash(box);
-    else await paintAudit(box);
+    else if (safetyTab === "audit") await paintAudit(box);
+    else if (safetyTab === "sessions") await paintSessions(box);
+    else await paintGovernanceRuns(box);
   } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
@@ -1148,7 +1656,8 @@ async function paintRisk(box) {
     box.innerHTML = `<div class="empty"><div class="big">✓</div>没有被自动标记的风险邮件</div>`;
     return;
   }
-  box.innerHTML = `<div class="risk-observe-note">这些邮件已由门下省自动裁决为“可疑”。这里只提供观察，不需要逐封确认，也不会自动打开链接或附件。</div>
+  const safeCats = (META.categories || []).filter(c => c !== "可疑");
+  box.innerHTML = `<div class="risk-observe-note">这些邮件已由门下省自动裁决为“可疑”。真实发件地址已优先展示，绝不会自动打开链接或附件；如确认误报，可手动修正分类。</div>
     <div class="toolbar sel-bar">
       ${selAllHtml()}
       <span class="sel-info" id="risk-info"></span>
@@ -1160,22 +1669,33 @@ async function paintRisk(box) {
       <div class="head">
         <input type="checkbox" class="m-check sel-row" data-id="${m.id}" aria-label="选择这封邮件">
         <span class="badge cat-${esc(m.category)}">${esc(m.category)}</span>
-        ${m.risk_level && m.risk_level !== "none"
-          ? `<span class="badge risk-${esc(m.risk_level)}">风险 ${esc(m.risk_level)}</span>` : ""}
+        ${m.risk_level && m.risk_level !== "none" ? `<span class="badge risk-${esc(m.risk_level)}">风险 ${esc(m.risk_level)}</span>` : ""}
         ${m.confidence ? `<span class="conf">置信度 ${(m.confidence * 100).toFixed(0)}%</span>` : ""}
         ${m.governance_ministry ? `<span class="conf">主责 ${esc(m.governance_ministry)}</span>` : ""}
         <span style="flex:1"></span>
         <span class="m-time">${fmtTime(m.date_ts)}</span>
       </div>
       <div class="subj" data-open="${m.id}">${esc(m.subject || "(无主题)")}</div>
-      <div class="meta">${esc(m.sender_name || "")} &lt;${esc(m.sender_addr)}&gt; · ${esc(m.account_name)}</div>
+      <div class="meta"><strong>${esc(m.sender_addr)}</strong>${m.sender_name ? `（显示名：${esc(m.sender_name)}）` : ""} · ${esc(m.account_name)}</div>
       ${m.governance_reason || m.ai_reason ? `<div class="why">自动裁决：${esc(m.governance_reason || m.ai_reason)}</div>` : ""}
       ${m.risk_reasons ? `<div class="why risk">⚠ ${esc(m.risk_reasons)}</div>` : ""}
       <div class="ops">
         <button class="btn sm" data-open="${m.id}">查看全文</button>
+        <select class="risk-fix-cat" data-fix-sel="${m.id}" aria-label="误报修正分类">${safeCats.map(c =>
+          `<option value="${esc(c)}" ${c === "通知" ? "selected" : ""}>误报 → 改为「${esc(c)}」</option>`).join("")}</select>
+        <button class="btn sm" data-risk-clear="${m.id}">确认为正常</button>
       </div>
     </div>`).join("")}</div>`;
   $$("[data-open]", box).forEach(b => b.addEventListener("click", () => openMail(+b.dataset.open)));
+  $$("[data-risk-clear]", box).forEach(b => b.addEventListener("click", async () => {
+    const id = +b.dataset.riskClear;
+    const target = $(`[data-fix-sel="${id}"]`, box)?.value || "通知";
+    try {
+      await api(`/messages/${id}/category`, { method: "POST", body: { category: target, clear_risk: true } });
+      toast(`已确认正常并归类为「${target}」（可在审计中撤销）`);
+      renderSafety(); refreshBadge();
+    } catch (e) { toast(e.message, true); }
+  }));
   const selected = bindSelection(box, (sel, count) => {
     $("#risk-info").innerHTML = sel.size ? `已选 <b>${sel.size}</b> / ${count} 封` : `<span class="faint">共 ${count} 封</span>`;
     $$("[data-risk]", box).forEach(b => { b.disabled = !sel.size; });
@@ -1211,8 +1731,7 @@ async function paintTrash(box) {
         <input type="checkbox" class="m-check sel-row" data-id="${m.id}" aria-label="选择这封邮件">
         <span class="acc-dot" style="background:${esc(m.account_color || "#1a73e8")}"></span>
         <span class="m-sender">${esc(m.sender_addr)}</span>
-        <span class="m-main">${catBadge(m)}
-          <span class="m-subject">${esc(m.subject || "(无主题)")}</span></span>
+        <span class="m-main">${catBadge(m)}<span class="m-subject">${esc(m.subject || "(无主题)")}</span></span>
         <span class="m-time">${ago(m.deleted_ts)}删除</span>
         <button class="btn sm" data-restore="${m.id}">恢复</button>
       </div>`).join("")}</div>`;
@@ -1226,40 +1745,143 @@ async function paintTrash(box) {
   });
   $("#restore-selected").addEventListener("click", () => restore([...selected]));
   $("#restore-all").addEventListener("click", () => restore(list.map(m => m.id)));
-  $$("[data-restore]", box).forEach(b =>
-    b.addEventListener("click", () => restore([+b.dataset.restore])));
+  $$("[data-restore]", box).forEach(b => b.addEventListener("click", () => restore([+b.dataset.restore])));
 }
 
 async function paintAudit(box) {
-  const d = await api("/audit?limit=80");
-  if (!d.items.length) {
-    box.innerHTML = `<div class="empty">暂无操作记录</div>`;
-    return;
-  }
-  box.innerHTML = `<div class="audit-list">${d.items.map(a => `
-    <div class="audit-row ${a.allowed ? "" : "blocked"}">
-      <span class="tier tier-${esc(a.tier || "?")}">${esc(a.tier || "?")}</span>
-      <span class="act">${esc(a.action)}</span>
-      <span class="who">${esc(a.actor)}</span>
-      <span class="cnt">${a.target_count} 封</span>
-      <span class="why">${a.allowed ? "" : "已拦截 · "}${esc(a.reason || "")}</span>
-      <span style="flex:1"></span>
-      <span class="m-time">${fmtTime(a.ts)}</span>
-      ${a.reversible && !a.undone
-        ? `<button class="btn sm" data-undo="${a.id}">撤销</button>`
-        : `<span class="undone">${a.undone ? "已撤销" : (a.allowed ? "不可撤销" : "")}</span>`}
-    </div>`).join("")}</div>
-    <div class="pager">共 ${d.total} 条记录</div>`;
+  const params = new URLSearchParams({
+    limit: auditState.limit, offset: auditState.offset,
+    action: auditState.action, allowed: auditState.allowed,
+  });
+  const d = await api("/audit?" + params);
+  const filterBar = `
+    <div class="toolbar">
+      <select id="au-action" aria-label="按动作筛选">
+        <option value="">全部动作</option>
+        ${Object.entries(ACTION_LABELS).map(([k, lbl]) =>
+          `<option value="${esc(k)}" ${auditState.action === k ? "selected" : ""}>${esc(lbl)}</option>`).join("")}
+      </select>
+      <select id="au-allowed" aria-label="按放行状态筛选">
+        <option value="-1">全部结果</option>
+        <option value="1" ${auditState.allowed === 1 ? "selected" : ""}>已放行</option>
+        <option value="0" ${auditState.allowed === 0 ? "selected" : ""}>被策略拦截</option>
+      </select>
+      <div class="spacer"></div>
+      <span class="faint" style="font-size:12.5px">共 ${d.total} 条审计记录</span>
+    </div>`;
+  const page = Math.floor(auditState.offset / auditState.limit) + 1;
+  const pages = Math.max(1, Math.ceil(d.total / auditState.limit));
+  box.innerHTML = filterBar + (d.items.length ? `
+    <div class="audit-list">${d.items.map(a => `
+      <div class="audit-row ${a.allowed ? "" : "blocked"}">
+        <span class="tier tier-${esc(a.tier || "?")}" title="安全分级 ${esc(a.tier || "?")}">${esc(a.tier || "?")}</span>
+        <span class="act">${esc(ACTION_LABELS[a.action] || a.action)}</span>
+        <span class="who">${esc(ACTOR_LABELS[a.actor] || a.actor)}</span>
+        <span class="cnt">${a.target_count} 封</span>
+        <span class="why">${a.allowed ? "" : "已拦截 · "}${esc(a.reason || "")}</span>
+        <span class="m-time" title="${esc(fmtDateTime(a.ts))}">${fmtTime(a.ts)}</span>
+        ${a.reversible && !a.undone
+          ? `<button class="btn sm" data-undo="${a.id}">撤销</button>`
+          : `<span class="undone">${a.undone ? "已撤销" : (a.allowed ? "不可撤销" : "已拦截")}</span>`}
+      </div>`).join("")}</div>
+    <div class="pager">
+      <button class="btn sm" id="au-prev" ${auditState.offset <= 0 ? "disabled" : ""}>‹ 上一页</button>
+      <span>${page} / ${pages}</span>
+      <button class="btn sm" id="au-next" ${auditState.offset + auditState.limit >= d.total ? "disabled" : ""}>下一页 ›</button>
+    </div>` : `<div class="empty">没有匹配的审计记录</div>`);
+
+  $("#au-action").addEventListener("change", ev => { auditState.action = ev.target.value; auditState.offset = 0; paintAudit(box); });
+  $("#au-allowed").addEventListener("change", ev => { auditState.allowed = +ev.target.value; auditState.offset = 0; paintAudit(box); });
+  $("#au-prev")?.addEventListener("click", () => { auditState.offset = Math.max(0, auditState.offset - auditState.limit); paintAudit(box); });
+  $("#au-next")?.addEventListener("click", () => { auditState.offset += auditState.limit; paintAudit(box); });
   $$("[data-undo]", box).forEach(b => b.addEventListener("click", async () => {
-    try { const r = await api(`/audit/${b.dataset.undo}/undo`, { method: "POST" });
-      toast(`已撤销，恢复 ${r.restored} 封`); renderSafety(); refreshBadge(); }
-    catch (e) { toast(e.message, true); }
+    try {
+      const r = await api(`/audit/${b.dataset.undo}/undo`, { method: "POST" });
+      toast(`已撤销，恢复 ${r.restored} 封`); paintAudit(box); refreshBadge();
+    } catch (e) { toast(e.message, true); }
   }));
 }
 
-/* ---------- 设置 ---------- */
+async function paintSessions(box) {
+  const data = await api("/sessions");
+  const items = data.items || [];
+  box.innerHTML = `
+    <div class="toolbar">
+      <span class="faint" style="font-size:12.5px">共 ${items.length} 台已登录设备；会话凭证仅以 SHA-256 保存在服务端，可随时单台吊销。</span>
+      <div class="spacer"></div>
+      <button class="btn sm danger" id="sess-revoke-all">退出所有其他设备</button>
+    </div>
+    ${items.length ? items.map(s => `
+      <div class="session-row">
+        <div class="s-main">
+          <div class="s-title">
+            <span>${esc(s.label || (s.client === "android" ? "Android 客户端" : "网页浏览器"))}</span>
+            <span class="badge ${s.client === "android" ? "cat-订阅" : "cat-通知"}">${s.client === "android" ? "Android" : "Web"}</span>
+            ${s.current ? `<span class="badge cat-重要">当前设备</span>` : ""}
+          </div>
+          <div class="s-meta">会话 ID: <code>${esc(s.id)}</code> · 登录于 ${esc(fmtDateTime(s.created_ts))} · 最近活跃 ${ago(s.last_seen_ts || s.created_ts)} · 有效期至 ${esc(fmtTime(s.expires_ts))}</div>
+        </div>
+        ${s.current ? `<span class="faint" style="font-size:12px">当前会话</span>`
+          : `<button class="btn sm danger" data-sess-del="${esc(s.id)}">吊销</button>`}
+      </div>`).join("") : `<div class="empty">暂无活跃会话</div>`}`;
 
-/* 设置页分区的展开状态：只是本浏览器的偏好，读写失败时退回内存 */
+  $("#sess-revoke-all").addEventListener("click", async () => {
+    if (!confirm("所有其他设备上的登录都将失效，确认？")) return;
+    try {
+      const r = await api("/sessions/revoke-all", { method: "POST" });
+      toast(`已吊销 ${r.revoked} 个会话，当前设备保持登录`);
+      paintSessions(box);
+    } catch (e) { toast(e.message, true); }
+  });
+  $$("[data-sess-del]", box).forEach(b => b.addEventListener("click", async () => {
+    if (!confirm("吊销该设备的登录会话？")) return;
+    try {
+      await api(`/sessions/${encodeURIComponent(b.dataset.sessDel)}`, { method: "DELETE" });
+      toast("已吊销该设备会话");
+      paintSessions(box);
+    } catch (e) { toast(e.message, true); }
+  }));
+}
+
+const TRIGGER_LABELS = {
+  "user-one-click": "手动一键分拣", "user-resort": "手动重分拣", sync: "同步自动触发",
+  system: "系统调度", demo: "演示初始化", "legacy-ai-button": "一键分拣",
+};
+async function paintGovernanceRuns(box) {
+  const data = await api("/governance/runs?limit=20");
+  const items = data.items || [];
+  if (!items.length) {
+    box.innerHTML = `<div class="empty">还没有三省六部自动治理运行记录</div>`;
+    return;
+  }
+  box.innerHTML = items.map(run => {
+    const stCls = run.status === "completed" ? "cat-订阅" : run.status === "failed" ? "cat-可疑" : "cat-验证码";
+    const stText = run.status === "completed" ? "已完成" : run.status === "failed" ? "失败" : "运行中";
+    return `<div class="run-card">
+      <div class="run-head">
+        <strong>#${run.id}</strong>
+        <span class="badge ${stCls}">${stText}</span>
+        <span class="badge cat-未分类">${esc(TRIGGER_LABELS[run.trigger] || run.trigger)}</span>
+        <span class="faint">${esc(run.version)}</span>
+        <span style="margin-left:auto" class="faint">${esc(fmtDateTime(run.started_ts))}${run.duration_sec ? `（耗时 ${run.duration_sec}s）` : ""}</span>
+      </div>
+      <div class="run-metrics">
+        <span>选中 <b>${run.selected_count}</b></span>
+        <span>处理 <b>${run.processed_count}</b></span>
+        <span>AI 判定 <b>${run.ai_count}</b></span>
+        <span>规则回退 <b>${run.fallback_count}</b></span>
+        <span>标记可疑 <b>${run.suspicious_count}</b></span>
+      </div>
+      <div class="ministry-strip">
+        ${MINISTRY_ORDER.map(m => `<span><b>${m}</b> ${(run.ministry_counts || {})[m] || 0}</span>`).join("")}
+      </div>
+      ${run.error ? `<div class="governance-error">${esc(run.error)}</div>` : ""}
+    </div>`;
+  }).join("");
+}
+
+/* ---------- 设置（含可视化规则编辑器、规则模拟器、未保存提醒） ---------- */
+
 const SETTINGS_OPEN_KEY = "mailhub.settings.open";
 let settingsOpen = null;
 function loadSettingsOpen() {
@@ -1269,7 +1891,56 @@ function loadSettingsOpen() {
   return settingsOpen;
 }
 function saveSettingsOpen() {
-  try { localStorage.setItem(SETTINGS_OPEN_KEY, JSON.stringify([...settingsOpen])); } catch (e) { /* 忽略 */ }
+  try { localStorage.setItem(SETTINGS_OPEN_KEY, JSON.stringify([...settingsOpen])); } catch (e) {}
+}
+
+function renderRulesSectionHtml(rules) {
+  const editing = rules.find(r => r.id === ruleEditId) || null;
+  return `
+    <div class="provider-help" style="margin-bottom:10px">
+      自定义规则优先级高于内置规则（数字越小越先匹配）。不确定写法是否正确？先点「预览命中」查看会匹配当前收件箱里的哪些邮件，确认无误再保存。
+    </div>
+    <div id="rule-list">${rules.length ? rules.map(r => `
+      <div class="rule-row ${r.enabled ? "" : "disabled"}">
+        <label class="switch" title="启用或暂停此规则"><input type="checkbox" data-rule-toggle="${r.id}" ${r.enabled ? "checked" : ""}></label>
+        <span class="rule-prio">P${r.priority}</span>
+        <span class="badge cat-${esc(r.category)}">${esc(r.category)}</span>
+        ${r.name ? `<span class="rule-name">${esc(r.name)}</span>` : ""}
+        <span class="faint">${esc(FIELD_LABELS[r.field] || r.field)}</span>
+        <code>${esc(r.pattern)}</code>
+        <span style="flex:1"></span>
+        <button class="btn sm" data-rule-edit="${r.id}">编辑</button>
+        <button class="btn sm danger" data-rule-del="${r.id}" title="删除规则">✕</button>
+      </div>`).join("") : `<div style="color:var(--muted);font-size:12.5px;padding:6px 0">暂无自定义规则</div>`}
+    </div>
+    <div class="rule-editor">
+      <div style="font-weight:600;font-size:13px;margin-bottom:8px">${editing ? `编辑规则 #${editing.id}` : "新建分类规则"}</div>
+      <div class="rule-editor-grid">
+        <input id="r-name" placeholder="规则名称（可选，如 GitHub 通知）" value="${esc(editing?.name || "")}">
+        <select id="r-field" aria-label="匹配字段">
+          <option value="sender" ${(!editing || editing.field === "sender") ? "selected" : ""}>发件人</option>
+          <option value="subject" ${editing?.field === "subject" ? "selected" : ""}>主题</option>
+          <option value="body" ${editing?.field === "body" ? "selected" : ""}>正文</option>
+        </select>
+        <select id="r-mode" aria-label="匹配方式">
+          <option value="contains" ${!editing ? "selected" : ""}>包含关键词（自动转义）</option>
+          <option value="regex" ${editing ? "selected" : ""}>正则表达式</option>
+        </select>
+        <select id="r-cat" aria-label="目标分类">${(META.categories || []).map(c =>
+          `<option value="${esc(c)}" ${editing?.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+        <input id="r-prio" type="number" min="1" max="10000" value="${editing?.priority ?? 100}" title="优先级（数字越小越优先）" placeholder="优先级">
+      </div>
+      <div class="rule-editor-ops">
+        <input id="r-pattern" placeholder="关键词或正则，如 @github.com 或 发票|报销" value="${esc(editing?.pattern || "")}" style="flex:1;min-width:200px">
+        <button class="btn sm" id="r-preview">预览命中</button>
+        <button class="btn sm primary" id="r-add">${editing ? "保存修改" : "添加规则"}</button>
+        ${editing ? `<button class="btn sm" id="r-cancel-edit">取消编辑</button>` : ""}
+      </div>
+      <div id="r-preview-out"></div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:10px">
+      <button class="btn sm" id="r-apply-all" ${rules.length ? "" : "disabled"}>立即将启用规则应用到现有邮件</button>
+    </div>`;
 }
 
 async function renderSettings() {
@@ -1278,208 +1949,197 @@ async function renderSettings() {
   try { [s, rules] = await Promise.all([api("/settings"), api("/rules")]); }
   catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   const opened = loadSettingsOpen();
-  // 从账户弹窗的「去设置」进入时（#/settings?open=microsoft）直接展开对应分区
   const focus = new URLSearchParams(location.hash.split("?")[1] || "").get("open") || "";
   if (focus) { opened.add(focus); saveSettingsOpen(); }
   const secOpen = key => (opened.has(key) ? "open" : "");
-  const channelCount = [s.notify_bark_set, s.notify_tg_token_set && s.notify_tg_chat, s.notify_onepush_set]
-    .filter(Boolean).length;
+  const channelCount = [s.notify_bark_set, s.notify_tg_token_set && s.notify_tg_chat, s.notify_onepush_set].filter(Boolean).length;
   const secStatus = {
     ai: s.ai_enabled ? `已启用 · ${s.ai_model || "未选模型"}` : "未启用",
     bill: `金额阈值 ¥${s.bill_amount_threshold}`,
     google: s.google_oauth_configured ? "已启用" : "未配置",
-    microsoft: s.microsoft_oauth_configured ? "已启用"
-      : (s.microsoft_oauth_device_configured ? "仅设备码" : "未配置"),
+    microsoft: s.microsoft_oauth_configured ? "已启用" : (s.microsoft_oauth_device_configured ? "仅设备码" : "未配置"),
     deploy: "",
     notify: channelCount ? `${channelCount} 个通道` : "未配置",
     clean: s.clean_otp_days ? `验证码保留 ${s.clean_otp_days} 天` : "不自动清理",
     password: "",
     rules: rules.length ? `${rules.length} 条` : "暂无",
   };
+
   el.innerHTML = `
     <h2>设置</h2>
-    <div class="set-list">
+    <div class="set-list" id="settings-form-root">
       <details class="card set-sec" data-sec="ai" ${secOpen("ai")}>
-        <summary><h3>${ico("sparkle")} AI 智能分类与摘要</h3><span class="sec-status">${esc(secStatus.ai || "")}</span></summary>
+        <summary><h3>${ico("sparkle")} AI 智能分类与摘要</h3><span class="sec-status">${esc(secStatus.ai)}</span></summary>
         <div class="sec-body">
-        <div class="set-row"><div class="l">启用 AI<small>由 AI 阅读邮件内容判定分类（规则作参考和兜底），并生成每日晨报</small></div>
-          <label class="switch"><input type="checkbox" id="s-ai" ${s.ai_enabled ? "checked" : ""}></label></div>
-        <div class="set-row"><div class="l">接口地址<small>OpenAI 兼容 /v1</small></div>
-          <input id="s-base" value="${esc(s.ai_base_url)}"></div>
-        <div class="set-row"><div class="l">API Key<small>${s.ai_key_set ? "已设置（留空不修改）" : "未设置"}</small></div>
-          <input id="s-key" type="password" placeholder="sk-…"></div>
-        <div class="set-row"><div class="l">模型</div>
-          <div class="set-ctl">
-            <input id="s-model" value="${esc(s.ai_model)}" list="model-list"><datalist id="model-list"></datalist>
-            <button class="btn sm" id="s-fetch-models" title="从接口拉取模型列表">拉取</button>
-          </div></div>
-        <div class="set-row"><div class="l">发送正文<small>每封最多 1500 字，验证码和密码已遮蔽、链接只保留域名；关闭后仅发送主题+发件人（更隐私，分类稍差）</small></div>
-          <label class="switch"><input type="checkbox" id="s-body" ${s.ai_send_body ? "checked" : ""}></label></div>
-        <div class="set-row"><div class="l">AI 判定范围<small>注入和中高风险邮件始终不发给 AI</small></div>
-          <select id="s-ai-scope" style="width:auto">${[
-            ["all", "全部邮件"], ["uncertain", "规则拿不准的邮件"], ["other", "仅规则未识别的邮件"],
-          ].map(([v, label]) => `<option value="${v}" ${s.ai_scope === v ? "selected" : ""}>${label}</option>`).join("")}</select></div>
-        <div class="set-row"><div class="l">历史邮件回溯天数<small>升级后重新治理旧邮件时，只把这些天内的交给 AI；0 = 不限</small></div>
-          <input id="s-ai-backfill" type="number" min="0" max="365" value="${s.ai_backfill_days}" style="max-width:90px"></div>
-        <div class="set-row"><div class="l">晨报生成时间</div>
-          <select id="s-hour">${Array.from({ length: 24 }, (_, h) =>
-            `<option value="${h}" ${s.digest_hour === h ? "selected" : ""}>${String(h).padStart(2, "0")}:00</option>`).join("")}</select></div>
-        <div class="ops" style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
-          <button class="btn sm" id="s-ai-test">测试连通</button>
-          <button class="btn sm" id="s-classify-now">一键三省六部分拣</button>
+          <div class="set-row"><div class="l">启用 AI<small>由 AI 阅读邮件内容判定分类（规则作参考和兜底），并生成每日晨报</small></div>
+            <label class="switch"><input type="checkbox" id="s-ai" ${s.ai_enabled ? "checked" : ""}></label></div>
+          <div class="set-row"><div class="l">接口地址<small>OpenAI 兼容 /v1（如本地 Ollama）</small></div>
+            <input id="s-base" value="${esc(s.ai_base_url)}"></div>
+          <div class="set-row"><div class="l">API Key<small>${s.ai_key_set ? "已设置（留空不修改）" : "未设置"}</small></div>
+            <input id="s-key" type="password" placeholder="sk-…"></div>
+          <div class="set-row"><div class="l">模型</div>
+            <div class="set-ctl">
+              <input id="s-model" value="${esc(s.ai_model)}" list="model-list"><datalist id="model-list"></datalist>
+              <button class="btn sm" id="s-fetch-models" title="从接口拉取模型列表">拉取</button>
+            </div></div>
+          <div class="set-row"><div class="l">发送正文<small>每封最多 1500 字，验证码和密码已遮蔽、链接只保留域名；关闭后仅发送主题+发件人</small></div>
+            <label class="switch"><input type="checkbox" id="s-body" ${s.ai_send_body ? "checked" : ""}></label></div>
+          <div class="set-row"><div class="l">AI 判定范围<small>注入和中高风险邮件始终不发给 AI</small></div>
+            <select id="s-ai-scope" style="width:auto">${[
+              ["all", "全部邮件"], ["uncertain", "规则拿不准的邮件"], ["other", "仅规则未识别的邮件"],
+            ].map(([v, label]) => `<option value="${v}" ${s.ai_scope === v ? "selected" : ""}>${label}</option>`).join("")}</select></div>
+          <div class="set-row"><div class="l">历史邮件回溯天数<small>升级后重新治理旧邮件时，只把这些天内的交给 AI；0 = 不限</small></div>
+            <input id="s-ai-backfill" type="number" min="0" max="365" value="${s.ai_backfill_days}" style="max-width:90px"></div>
+          <div class="set-row"><div class="l">晨报生成时间</div>
+            <select id="s-hour">${Array.from({ length: 24 }, (_, h) =>
+              `<option value="${h}" ${s.digest_hour === h ? "selected" : ""}>${String(h).padStart(2, "0")}:00</option>`).join("")}</select></div>
+          <div class="ops" style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+            <button class="btn sm" id="s-ai-test">测试连通</button>
+            <button class="btn sm" id="s-classify-now">一键三省六部分拣</button>
+          </div>
         </div>
-      </div></details>
-        <details class="card set-sec" data-sec="bill" ${secOpen("bill")}>
-          <summary><h3>${ico("ruler")} 账单分级</h3><span class="sec-status">${esc(secStatus.bill || "")}</span></summary>
-          <div class="sec-body">
-          <div class="provider-help">账单分为「重要账单」和「一般账单」：先识别交易本身（资金方向、谁发起、获得了什么、是否需要处理、金额），再按下面的规则定级。在邮件详情里改过的等级会被记住并用于同类邮件。</div>
+      </details>
+
+      <details class="card set-sec" data-sec="rules" ${secOpen("rules")}>
+        <summary><h3>${ico("ruler")} 自定义分类规则与模拟器 <small>优先于内置规则</small></h3><span class="sec-status">${esc(secStatus.rules)}</span></summary>
+        <div class="sec-body" id="rules-sec-body">${renderRulesSectionHtml(rules)}</div>
+      </details>
+
+      <details class="card set-sec" data-sec="bill" ${secOpen("bill")}>
+        <summary><h3>${ico("ruler")} 账单分级</h3><span class="sec-status">${esc(secStatus.bill)}</span></summary>
+        <div class="sec-body">
+          <div class="provider-help">账单分为「重要账单」和「一般账单」：先识别交易画像，再按下方阈值定级。邮件详情里改过的等级会被记住并用于同类邮件。</div>
           <div class="set-row"><div class="l">金额阈值（元）<small>折合人民币不低于此值的账单一律重要；0 = 不按金额判断</small></div>
             <input id="s-bill-amount" type="number" min="0" step="10" value="${s.bill_amount_threshold}" style="max-width:110px"></div>
           <div class="set-row"><div class="l">例行流水阈值<small>同类账单近 30 天达到这么多封、且不是本人主动付款时视为一般；0 = 不启用</small></div>
             <input id="s-bill-routine" type="number" min="0" value="${s.bill_routine_count}" style="max-width:90px"></div>
           <div class="set-row"><div class="l">自动续费扣款</div>
-            <select id="s-bill-auto" style="width:auto">${BILL_TIERS.map(t =>
-              `<option ${s.bill_auto_renew === t ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+            <select id="s-bill-auto" style="width:auto">${BILL_TIERS.map(t => `<option ${s.bill_auto_renew === t ? "selected" : ""}>${t}</option>`).join("")}</select></div>
           <div class="set-row"><div class="l">退款</div>
-            <select id="s-bill-refund" style="width:auto">${BILL_TIERS.map(t =>
-              `<option ${s.bill_refund === t ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+            <select id="s-bill-refund" style="width:auto">${BILL_TIERS.map(t => `<option ${s.bill_refund === t ? "selected" : ""}>${t}</option>`).join("")}</select></div>
           <div class="set-row"><div class="l">一般账单保留天数<small>0 = 不自动清理；到期每天移入回收站（带附件的不动）</small></div>
             <input id="s-bill-clean" type="number" min="0" value="${s.clean_bill_minor_days}" style="max-width:90px"></div>
-        </div></details>
-        <details class="card set-sec" data-sec="google" ${secOpen("google")}>
-          <summary><h3>${ico("key")} Google 登录导入</h3><span class="sec-status">${esc(secStatus.google || "")}</span></summary>
-          <div class="sec-body">
+        </div>
+      </details>
+
+      <details class="card set-sec" data-sec="google" ${secOpen("google")}>
+        <summary><h3>${ico("key")} Google 登录导入</h3><span class="sec-status">${esc(secStatus.google)}</span></summary>
+        <div class="sec-body">
           <div class="provider-help">
-            这是与 Outlook App 相同的 OAuth + PKCE + XOAUTH2 方式。配置完成后直接使用 Google 网页授权，无需 Gmail 应用专用密码。必须创建本项目自己的 Web 客户端，Outlook 的 Client ID 和微软回调不能移植。
-            <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">打开 Google Cloud 凭据页面</a>
+            OAuth + PKCE + XOAUTH2 方式，配置后无需 Gmail 应用专用密码。
+            <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">打开 Google Cloud 凭据页面 ↗</a>
             <ol class="auth-steps" style="margin-top:6px">
               <li>启用 Gmail API，OAuth 同意屏幕选「外部」，范围添加 <code>https://mail.google.com/</code></li>
-              <li>创建「Web 应用」类型的 OAuth 客户端，已获授权的重定向 URI 填下方回调地址</li>
-              <li>把同意屏幕的发布状态改为「正式版 / In production」：保持「测试」时授权 7 天后失效，需要每周重新登录</li>
-              <li>未经 Google 验证的应用登录时会提示「Google 未验证此应用」，点「高级 → 继续」即可；未验证应用总共最多 100 个用户</li>
+              <li>创建「Web 应用」OAuth 客户端，重定向 URI 填下方回调地址</li>
+              <li>将发布状态设为「正式版 / In production」（测试模式 7 天后令牌失效）</li>
             </ol>
           </div>
           ${s.google_oauth_configuration_error ? `<div class="provider-help" style="color:var(--danger)">${esc(s.google_oauth_configuration_error)}</div>` : ""}
           <div class="set-row"><div class="l">状态<small>${s.google_oauth_configured ? "已启用登录式导入" : "尚未配置完整客户端"}</small></div>
             <span class="badge ${s.google_oauth_configured ? "cat-通知" : "cat-未分类"}">${s.google_oauth_source === "environment" ? "环境变量" : (s.google_oauth_configured ? "设置页" : "未启用")}</span></div>
-          <div class="set-row"><div class="l">回调地址<small>复制到 Google OAuth 客户端的已获授权重定向 URI</small></div>
+          <div class="set-row"><div class="l">回调地址</div>
             <div class="set-ctl"><input id="s-google-callback" value="${esc(s.google_oauth_callback_url)}" readonly class="select-on-click"><button class="btn sm" id="s-google-copy">复制</button></div></div>
           <div class="set-row"><div class="l">Client ID</div>
             <input id="s-google-id" value="${esc(s.google_oauth_client_id || "")}" ${s.google_oauth_source === "environment" ? "disabled" : ""}></div>
           <div class="set-row"><div class="l">Client Secret<small>${s.google_oauth_client_secret_set ? "已设置（留空不修改）" : "未设置"}</small></div>
             <input id="s-google-secret" type="password" placeholder="留空不修改" ${s.google_oauth_source === "environment" ? "disabled" : ""}></div>
-          <div class="set-row"><div class="l">清除 Client Secret<small>清除后 Google 登录立即停用，已有账户需要重新配置</small></div>
+          <div class="set-row"><div class="l">清除 Client Secret</div>
             <label class="switch"><input type="checkbox" id="s-google-clear" ${s.google_oauth_source === "environment" ? "disabled" : ""}></label></div>
-        </div></details>
-        <details class="card set-sec" data-sec="microsoft" ${secOpen("microsoft")}>
-          <summary><h3>${ico("key")} Microsoft 登录导入</h3><span class="sec-status">${esc(secStatus.microsoft || "")}</span></summary>
-          <div class="sec-body">
+        </div>
+      </details>
+
+      <details class="card set-sec" data-sec="microsoft" ${secOpen("microsoft")}>
+        <summary><h3>${ico("key")} Microsoft 登录导入</h3><span class="sec-status">${esc(secStatus.microsoft)}</span></summary>
+        <div class="sec-body">
           <div class="provider-help">
-            在 Microsoft Entra 注册本项目自己的应用。Client ID 可启用设备码登录；再配置 Web 回调和 Client Secret 后，添加 Outlook 时也可直接使用浏览器登录。
-            <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">打开 Microsoft Entra 应用注册</a>
-            <ol class="auth-steps" style="margin-top:6px">
-              <li>个人 Microsoft 账号不能再在目录外注册应用，需要先有 Entra 租户：注册 <a href="https://azure.microsoft.com/free/" target="_blank" rel="noopener">Azure 免费账户</a>（需信用卡和手机验证，不会扣费）即自带默认目录</li>
-              <li>「应用注册 → 新注册」，支持的账户类型选「任何组织目录中的账户和个人 Microsoft 帐户」</li>
-              <li>最简单的做法：在「身份验证」里把「允许公共客户端流」设为「是」，把「应用程序(客户端) ID」填到下方 Client ID 并保存，就能用设备码登录，不需要 Secret</li>
-              <li>需要浏览器登录时：再添加「Web」平台，重定向 URI 填下方回调地址；在「证书和密码」新建客户端密码，把「值」填到 Client Secret</li>
-              <li>API 权限不用手动添加，登录时会请求 IMAP 访问和 offline_access</li>
-            </ol>
+            在 Microsoft Entra 注册自有应用：只填 Client ID 即可启用设备码登录与自动令牌刷新；再填 Client Secret 可启用网页登录。
+            <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">打开 Microsoft Entra ↗</a>
           </div>
           <div class="set-row"><div class="l">网页登录<small>${s.microsoft_oauth_configured ? "已启用授权码 + PKCE" : "需要 Client ID 和 Client Secret"}</small></div>
             <span class="badge ${s.microsoft_oauth_configured ? "cat-通知" : "cat-未分类"}">${s.microsoft_oauth_configured ? "已启用" : "未启用"}</span></div>
-          <div class="set-row"><div class="l">设备码登录<small>${s.microsoft_oauth_device_configured ? "使用本项目 Client ID" : "需要 Client ID 并开启公共客户端流"}</small></div>
+          <div class="set-row"><div class="l">设备码登录<small>${s.microsoft_oauth_device_configured ? "使用本项目 Client ID（支持后台自动刷新）" : "需要 Client ID 并开启公共客户端流"}</small></div>
             <span class="badge ${s.microsoft_oauth_device_configured ? "cat-通知" : "cat-未分类"}">${s.microsoft_oauth_device_configured ? "已启用" : "未启用"}</span></div>
-          <div class="set-row"><div class="l">配置来源</div>
-            <span class="badge cat-未分类">${s.microsoft_oauth_source === "environment" ? "环境变量" : (s.microsoft_oauth_source === "settings" ? "设置页" : "未配置")}</span></div>
-          <div class="set-row"><div class="l">回调地址<small>复制到 Web 平台的重定向 URI</small></div>
+          <div class="set-row"><div class="l">回调地址</div>
             <div class="set-ctl"><input id="s-microsoft-callback" value="${esc(s.microsoft_oauth_callback_url)}" readonly class="select-on-click"><button class="btn sm" id="s-microsoft-copy">复制</button></div></div>
           <div class="set-row"><div class="l">Client ID</div>
             <input id="s-microsoft-id" value="${esc(s.microsoft_oauth_client_id || "")}" ${s.microsoft_oauth_source === "environment" ? "disabled" : ""}></div>
           <div class="set-row"><div class="l">Client Secret<small>${s.microsoft_oauth_client_secret_set ? "已设置（留空不修改）" : "网页登录尚未设置"}</small></div>
             <input id="s-microsoft-secret" type="password" placeholder="留空不修改" ${s.microsoft_oauth_source === "environment" ? "disabled" : ""}></div>
-          <div class="set-row"><div class="l">清除 Client Secret<small>清除后仍可保留设备码登录</small></div>
+          <div class="set-row"><div class="l">清除 Client Secret<small>清除后仍保留设备码登录与令牌刷新</small></div>
             <label class="switch"><input type="checkbox" id="s-microsoft-clear" ${s.microsoft_oauth_source === "environment" ? "disabled" : ""}></label></div>
-        </div></details>
-        <details class="card set-sec" data-sec="deploy" ${secOpen("deploy")}>
-          <summary><h3>${ico("shield")} 登录通道自检</h3><span class="sec-status">${esc(secStatus.deploy || "")}</span></summary>
-          <div class="sec-body">
-          <div id="s-deploy"><div class="provider-help">读取中…</div></div>
-        </div></details>
-        <details class="card set-sec" data-sec="notify" ${secOpen("notify")}>
-          <summary><h3>${ico("bell")} 通知推送</h3><span class="sec-status">${esc(secStatus.notify || "")}</span></summary>
-          <div class="sec-body">
-          <div class="set-row"><div class="l">Bark 推送地址<small>${s.notify_bark_set
-              ? `已设置：${esc(s.notify_bark_host)}（留空不修改）`
-              : "如 https://api.day.app/你的Key"}</small></div>
+        </div>
+      </details>
+
+      <details class="card set-sec" data-sec="deploy" ${secOpen("deploy")}>
+        <summary><h3>${ico("shield")} 登录通道与接入器自检</h3><span class="sec-status">${esc(secStatus.deploy)}</span></summary>
+        <div class="sec-body"><div id="s-deploy"><div class="provider-help">读取中…</div></div></div>
+      </details>
+
+      <details class="card set-sec" data-sec="notify" ${secOpen("notify")}>
+        <summary><h3>${ico("bell")} 通知推送</h3><span class="sec-status">${esc(secStatus.notify)}</span></summary>
+        <div class="sec-body">
+          <div class="set-row"><div class="l">Bark 推送地址<small>${s.notify_bark_set ? `已设置：${esc(s.notify_bark_host)}（留空不修改）` : "如 https://api.day.app/你的Key"}</small></div>
             <input id="s-bark" value="" placeholder="留空不启用"></div>
-          ${s.notify_bark_set ? `<div class="set-row" style="display:block">
-            <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)">
-              <input type="checkbox" id="s-bark-clear" style="width:auto"> 清除 Bark 地址</label></div>` : ""}
+          ${s.notify_bark_set ? `<div class="set-row" style="display:block"><label style="display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)"><input type="checkbox" id="s-bark-clear" style="width:auto"> 清除 Bark 地址</label></div>` : ""}
           <div class="set-row"><div class="l">Telegram Bot Token<small>${s.notify_tg_token_set ? "已设置（留空不修改）" : "未设置"}</small></div>
             <input id="s-tg-token" type="password" placeholder="123456:ABC…"></div>
-          ${s.notify_tg_token_set ? `<div class="set-row" style="display:block">
-            <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)">
-              <input type="checkbox" id="s-tg-clear" style="width:auto"> 清除 Telegram Token</label></div>` : ""}
+          ${s.notify_tg_token_set ? `<div class="set-row" style="display:block"><label style="display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)"><input type="checkbox" id="s-tg-clear" style="width:auto"> 清除 Telegram Token</label></div>` : ""}
           <div class="set-row"><div class="l">Telegram Chat ID</div>
             <input id="s-tg-chat" value="${esc(s.notify_tg_chat)}" placeholder="留空不启用"></div>
-          <div class="set-row" style="display:block"><div class="l">Onepush 推送<small>${s.notify_onepush_set
-              ? `已设置：${esc(s.notify_onepush_provider || "未知服务商")}（留空不修改）`
-              : "未设置"}。YAML 格式，与 <a href="https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BCN%5D" target="_blank" rel="noopener">Alas 的 Onepush 配置</a>相同，可用 Bark、Server酱 Turbo、pushplus、Telegram、Discord、企业微信、钉钉、飞书、go-cqhttp、Qmsg、SMTP 邮件、自定义 Webhook 等 onepush 支持的服务商；保存时会校验必填参数</small></div>
-            <textarea id="s-onepush" rows="5" spellcheck="false" autocomplete="off"
-              style="width:100%;margin-top:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px"
+          <div class="set-row" style="display:block"><div class="l">Onepush 推送<small>${s.notify_onepush_set ? `已设置：${esc(s.notify_onepush_provider || "未知服务商")}（留空不修改）` : "未设置"}。支持 YAML 配置，保存时自动校验必填参数</small></div>
+            <textarea id="s-onepush" rows="4" spellcheck="false" autocomplete="off"
+              style="width:100%;margin-top:8px;font-family:var(--mono);font-size:12.5px"
               placeholder="provider: serverchanturbo&#10;sctkey: SCT16xxxxxxxxxxxx"></textarea>
-            ${s.notify_onepush_set ? `<label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-size:12px;color:var(--muted)">
-              <input type="checkbox" id="s-onepush-clear" style="width:auto"> 清除已保存的 Onepush 配置</label>` : ""}</div>
+            ${s.notify_onepush_set ? `<label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-size:12px;color:var(--muted)"><input type="checkbox" id="s-onepush-clear" style="width:auto"> 清除已保存的 Onepush 配置</label>` : ""}</div>
           <div class="set-row"><div class="l">推送重要/安全邮件</div>
             <label class="switch"><input type="checkbox" id="s-ntf-imp" ${s.notify_important ? "checked" : ""}></label></div>
           <div class="set-row"><div class="l">推送验证码<small>验证码多时会比较吵</small></div>
             <label class="switch"><input type="checkbox" id="s-ntf-otp" ${s.notify_otp ? "checked" : ""}></label></div>
           <div style="text-align:right;margin-top:8px"><button class="btn sm" id="s-ntf-test">发送测试推送</button></div>
           <div id="s-ntf-result" style="font-size:12px;margin-top:6px;text-align:right"></div>
-        </div></details>
-        <details class="card set-sec" data-sec="clean" ${secOpen("clean")}>
-          <summary><h3>${ico("broom")} 自动清理</h3><span class="sec-status">${esc(secStatus.clean || "")}</span></summary>
-          <div class="sec-body">
+        </div>
+      </details>
+
+      <details class="card set-sec" data-sec="clean" ${secOpen("clean")}>
+        <summary><h3>${ico("broom")} 自动清理与同步</h3><span class="sec-status">${esc(secStatus.clean)}</span></summary>
+        <div class="sec-body">
           <div class="set-row"><div class="l">验证码邮件保留天数<small>0 = 不自动清理；到期每天自动删除</small></div>
             <input id="s-clean-days" type="number" min="0" value="${s.clean_otp_days}" style="max-width:90px"></div>
           <div class="set-row"><div class="l">同步删除服务器邮件<small>开启后自动清理会连同邮箱服务器一起删</small></div>
             <label class="switch"><input type="checkbox" id="s-clean-server" ${s.clean_server ? "checked" : ""}></label></div>
-          <div class="set-row"><div class="l">与邮箱服务器同步已读状态（双向）<small>开启后，在其他邮箱客户端读过的邮件会同步为已读；在 MailHub 里的已读和未读也会写回邮箱服务器。</small></div>
+          <div class="set-row"><div class="l">与邮箱服务器同步已读状态（双向）<small>开启后两端已读/未读状态互通</small></div>
             <label class="switch"><input type="checkbox" id="s-sync-read" ${s.sync_read_state ? "checked" : ""}></label></div>
-          <div class="set-row"><div class="l">正文保留天数<small>超期只清正文、保留标题/摘要/验证码，给小硬盘瘦身</small></div>
+          <div class="set-row"><div class="l">正文保留天数<small>超期只清正文、保留标题/摘要/验证码</small></div>
             <input id="s-body-days" type="number" min="0" value="${s.body_keep_days}" style="max-width:90px"></div>
-        </div></details>
-        <details class="card set-sec" data-sec="password" ${secOpen("password")}>
-          <summary><h3>${ico("key")} 修改管理密码</h3><span class="sec-status">${esc(secStatus.password || "")}</span></summary>
-          <div class="sec-body">
+        </div>
+      </details>
+
+      <details class="card set-sec" data-sec="password" ${secOpen("password")}>
+        <summary><h3>${ico("key")} 修改管理密码与会话</h3><span class="sec-status"></span></summary>
+        <div class="sec-body">
           <div class="set-row"><div class="l">原密码</div><input id="s-old-pwd" type="password"></div>
           <div class="set-row"><div class="l">新密码<small>至少 8 位；修改后其他设备需要重新登录</small></div><input id="s-new-pwd" type="password"></div>
-          <div class="set-row"><div class="l">登录会话<small>怀疑密码或 Cookie 泄露时使用</small></div>
-            <button class="btn sm danger" id="s-revoke-sessions">退出所有其他设备</button></div>
-        </div></details>
-        <details class="card set-sec" data-sec="rules" ${secOpen("rules")}>
-          <summary><h3>${ico("ruler")} 自定义分类规则 <small style="font-weight:400">优先于内置规则</small></h3><span class="sec-status">${esc(secStatus.rules || "")}</span></summary>
-          <div class="sec-body">
-          <div id="rule-list">${rules.length ? rules.map(r => `
-            <div class="rule-row">
-              <span class="badge cat-${esc(r.category)}">${esc(r.category)}</span>
-              <span>${esc(r.field)}</span><code>${esc(r.pattern)}</code>
-              <span style="flex:1"></span>
-              <button class="btn sm danger" data-rule-del="${r.id}">✕</button>
-            </div>`).join("") : `<div style="color:var(--muted);font-size:12px;padding:6px 0">暂无规则</div>`}
-          </div>
-          <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
-            <select id="r-field" style="width:auto"><option value="sender">发件人</option><option value="subject">主题</option><option value="body">正文</option></select>
-            <input id="r-pattern" placeholder="正则，如 @github\\.com$" style="flex:1;min-width:120px">
-            <select id="r-cat" style="width:auto">${META.categories.map(c => `<option>${c}</option>`).join("")}</select>
-            <button class="btn sm primary" id="r-add">添加</button>
-          </div>
-        </div></details>
+          <div class="set-row"><div class="l">登录会话<small>也可以前往「安全中心 → 已登录设备」逐台查看与吊销</small></div>
+            <div style="display:flex;gap:8px"><a class="btn sm" href="#/safety?tab=sessions">管理设备</a><button class="btn sm danger" id="s-revoke-sessions">退出所有其他设备</button></div></div>
+        </div>
+      </details>
     </div>
-    <div style="margin-top:16px;text-align:right;max-width:920px">
+
+    <div class="settings-save-bar" id="settings-save-bar">
+      <span class="dirty-hint hidden" id="settings-dirty-hint">● 有未保存的设置更改</span>
       <button class="btn primary" id="s-save">保存全部设置</button>
     </div>`;
 
+  // 监听除规则编辑器外的所有设置输入，提示有未保存修改
+  const markDirty = ev => {
+    if (ev.target.closest("#rules-sec-body")) return;
+    $("#settings-save-bar")?.classList.add("dirty");
+    $("#settings-dirty-hint")?.classList.remove("hidden");
+  };
+  $("#settings-form-root").addEventListener("input", markDirty);
+  $("#settings-form-root").addEventListener("change", markDirty);
+
+  // 保存全部设置
   $("#s-save").addEventListener("click", async () => {
     const body = {
       ai_enabled: $("#s-ai").checked,
@@ -1501,45 +2161,40 @@ async function renderSettings() {
       bill_refund: $("#s-bill-refund").value,
       clean_bill_minor_days: Math.max(0, +$("#s-bill-clean").value || 0),
     };
-    // 已读状态双向同步：只在用户真的改了开关时才提交这个字段
     const syncRead = $("#s-sync-read");
     if (syncRead && syncRead.checked !== !!s.sync_read_state) body.sync_read_state = syncRead.checked;
     const googleId = $("#s-google-id");
     if (googleId && !googleId.disabled) {
       body.google_oauth_client_id = googleId.value.trim();
       body.clear_google_oauth_client_secret = $("#s-google-clear").checked;
-      const googleSecret = $("#s-google-secret").value.trim();
-      if (googleSecret) body.google_oauth_client_secret = googleSecret;
+      const gs = $("#s-google-secret").value.trim();
+      if (gs) body.google_oauth_client_secret = gs;
     }
     const microsoftId = $("#s-microsoft-id");
     if (microsoftId && !microsoftId.disabled) {
       body.microsoft_oauth_client_id = microsoftId.value.trim();
       body.clear_microsoft_oauth_client_secret = $("#s-microsoft-clear").checked;
-      const microsoftSecret = $("#s-microsoft-secret").value.trim();
-      if (microsoftSecret) body.microsoft_oauth_client_secret = microsoftSecret;
+      const ms = $("#s-microsoft-secret").value.trim();
+      if (ms) body.microsoft_oauth_client_secret = ms;
     }
-    const key = $("#s-key").value.trim();
-    if (key) body.ai_key = key;
-    // Bark 地址不回显：只在输入了新地址时才提交，清除走单独的复选框
-    const barkUrl = $("#s-bark").value.trim();
-    if (barkUrl) body.notify_bark_url = barkUrl;
+    const key = $("#s-key").value.trim(); if (key) body.ai_key = key;
+    const barkUrl = $("#s-bark").value.trim(); if (barkUrl) body.notify_bark_url = barkUrl;
     if ($("#s-bark-clear")?.checked) body.clear_notify_bark = true;
-    const tgToken = $("#s-tg-token").value.trim();
-    if (tgToken) body.notify_tg_token = tgToken;
+    const tgToken = $("#s-tg-token").value.trim(); if (tgToken) body.notify_tg_token = tgToken;
     if ($("#s-tg-clear")?.checked) body.clear_notify_tg_token = true;
-    const onepush = $("#s-onepush").value.trim();
-    if (onepush) body.notify_onepush_config = onepush;
+    const onepush = $("#s-onepush").value.trim(); if (onepush) body.notify_onepush_config = onepush;
     if ($("#s-onepush-clear")?.checked) body.clear_notify_onepush = true;
     const oldP = $("#s-old-pwd").value, newP = $("#s-new-pwd").value;
     if (newP) { body.old_password = oldP; body.new_password = newP; }
-    try { await api("/settings", { method: "PUT", body }); toast("已保存"); renderSettings(); }
+    try { await api("/settings", { method: "PUT", body }); toast("设置已保存"); renderSettings(); }
     catch (e) { toast(e.message, true); }
   });
+
   $("#s-revoke-sessions").addEventListener("click", async () => {
     if (!confirm("所有其他设备上的登录都将失效，确认？")) return;
     try {
       const r = await api("/sessions/revoke-all", { method: "POST" });
-      toast(`已让 ${r.revoked} 个会话失效，当前设备已自动重新登录`);
+      toast(`已让 ${r.revoked} 个会话失效，当前设备保持登录`);
     } catch (e) { toast(e.message, true); }
   });
   $("#s-fetch-models").addEventListener("click", async ev => {
@@ -1547,7 +2202,7 @@ async function renderSettings() {
     try {
       const models = await api("/ai/models");
       $("#model-list").innerHTML = models.map(m => `<option value="${esc(m)}">`).join("");
-      toast(`获取到 ${models.length} 个模型，在模型输入框中选择`);
+      toast(`获取到 ${models.length} 个模型`);
     } catch (e) { toast(e.message, true); }
     ev.target.disabled = false;
   });
@@ -1559,33 +2214,120 @@ async function renderSettings() {
   });
   $("#s-classify-now").addEventListener("click", async ev => {
     ev.target.disabled = true; ev.target.textContent = "三省会审中…";
-    try { await runGovernanceFlow(); }
-    catch (e) { toast(e.message, true); }
+    try { await runGovernanceFlow(); } catch (e) { toast(e.message, true); }
     ev.target.disabled = false; ev.target.textContent = "一键三省六部分拣";
   });
   $("#s-microsoft-copy").addEventListener("click", () => copyText($("#s-microsoft-callback").value));
   $("#s-google-copy")?.addEventListener("click", () => copyText($("#s-google-callback").value));
   $("#s-ntf-test").addEventListener("click", async ev => {
     ev.target.disabled = true;
-    // Onepush 输入框里有内容时，直接用它测试（不必先保存）；否则测试已保存的全部通道
     const onepush = $("#s-onepush")?.value.trim() || "";
     const r = await api("/notify/test", { method: "POST", body: onepush ? { onepush_config: onepush } : undefined })
       .catch(e => ({ ok: false, msg: e.message }));
     toast(r.msg, !r.ok);
-    $("#s-ntf-result").innerHTML = `<span style="color:${r.ok ? "#137333" : "var(--danger)"}">${esc(r.msg)}</span>`;
+    $("#s-ntf-result").innerHTML = `<span style="color:${r.ok ? "var(--ok-ink)" : "var(--danger)"}">${esc(r.msg)}</span>`;
     ev.target.disabled = false;
   });
-  $("#r-add").addEventListener("click", async () => {
-    try {
-      await api("/rules", { method: "POST", body: {
-        field: $("#r-field").value, pattern: $("#r-pattern").value, category: $("#r-cat").value,
-      }});
-      toast("规则已添加"); renderSettings();
-    } catch (e) { toast(e.message, true); }
-  });
-  $$("[data-rule-del]", el).forEach(b => b.addEventListener("click", async () => {
-    await api(`/rules/${b.dataset.ruleDel}`, { method: "DELETE" }); renderSettings();
-  }));
+
+  // 自定义规则 CRUD + 模拟器绑定
+  const bindRules = () => {
+    const rbody = $("#rules-sec-body");
+    if (!rbody) return;
+    $$("[data-rule-toggle]", rbody).forEach(cb => cb.addEventListener("change", async () => {
+      const rule = rules.find(x => x.id === +cb.dataset.ruleToggle);
+      if (!rule) return;
+      try {
+        await api(`/rules/${rule.id}`, { method: "PUT", body: { ...rule, enabled: cb.checked, match_mode: "regex" } });
+        toast(cb.checked ? "规则已启用" : "规则已暂停");
+        renderSettings();
+      } catch (e) { toast(e.message, true); cb.checked = !cb.checked; }
+    }));
+    $$("[data-rule-edit]", rbody).forEach(b => b.addEventListener("click", () => {
+      ruleEditId = +b.dataset.ruleEdit;
+      rbody.innerHTML = renderRulesSectionHtml(rules);
+      bindRules();
+      $("#r-pattern")?.focus();
+    }));
+    $("#r-cancel-edit")?.addEventListener("click", () => {
+      ruleEditId = 0;
+      rbody.innerHTML = renderRulesSectionHtml(rules);
+      bindRules();
+    });
+    $$("[data-rule-del]", rbody).forEach(b => b.addEventListener("click", async () => {
+      if (!confirm("删除这条自定义规则？")) return;
+      const id = +b.dataset.ruleDel;
+      if (ruleEditId === id) ruleEditId = 0;
+      await api(`/rules/${id}`, { method: "DELETE" });
+      toast("规则已删除"); renderSettings();
+    }));
+    $("#r-preview")?.addEventListener("click", async ev => {
+      const out = $("#r-preview-out");
+      ev.target.disabled = true; ev.target.textContent = "模拟中…";
+      try {
+        const res = await api("/rules/preview", {
+          method: "POST",
+          body: {
+            field: $("#r-field").value,
+            pattern: $("#r-pattern").value,
+            category: $("#r-cat").value,
+            match_mode: $("#r-mode").value,
+          },
+        });
+        out.innerHTML = `<div class="rule-preview-box">
+          <div style="margin-bottom:6px">
+            扫描最近 <b>${res.scanned}</b> 封邮件，命中 <b>${res.matched}</b> 封，其中 <b>${res.would_change}</b> 封分类将变更。
+            <span class="faint">（实际正则：<code>${esc(res.regex)}</code>）</span>
+          </div>
+          ${res.samples.length ? res.samples.map(sp => `
+            <div class="rule-sample-row">
+              <span class="badge cat-${esc(sp.current_category)}">${esc(sp.current_category)}</span>
+              <span>→</span>
+              <span class="badge cat-${esc(sp.target_category)}">${esc(sp.target_category)}</span>
+              <span class="subj" title="${esc(sp.subject)}">${esc(sp.subject)}</span>
+              <span class="from">${esc(sp.sender_addr)}</span>
+            </div>`).join("") : `<div class="faint">当前收件箱暂无匹配样本，保存后会对新邮件生效。</div>`}
+        </div>`;
+      } catch (e) {
+        out.innerHTML = `<div class="governance-error">${esc(e.message)}</div>`;
+      }
+      ev.target.disabled = false; ev.target.textContent = "预览命中";
+    });
+    $("#r-add")?.addEventListener("click", async () => {
+      const payload = {
+        name: $("#r-name").value.trim(),
+        field: $("#r-field").value,
+        pattern: $("#r-pattern").value,
+        category: $("#r-cat").value,
+        priority: +$("#r-prio").value || 100,
+        enabled: true,
+        match_mode: $("#r-mode").value,
+      };
+      try {
+        if (ruleEditId) {
+          const orig = rules.find(x => x.id === ruleEditId);
+          payload.enabled = orig ? !!orig.enabled : true;
+          await api(`/rules/${ruleEditId}`, { method: "PUT", body: payload });
+          ruleEditId = 0;
+          toast("规则已更新");
+        } else {
+          await api("/rules", { method: "POST", body: payload });
+          toast("规则已添加");
+        }
+        renderSettings();
+      } catch (e) { toast(e.message, true); }
+    });
+    $("#r-apply-all")?.addEventListener("click", async ev => {
+      ev.target.disabled = true; ev.target.textContent = "应用中…";
+      try {
+        const r = await api("/rules/apply", { method: "POST" });
+        toast(`规则已应用：扫描 ${r.scanned} 封，更新 ${r.updated} 封`);
+        refreshBadge();
+      } catch (e) { toast(e.message, true); }
+      ev.target.disabled = false; ev.target.textContent = "立即将启用规则应用到现有邮件";
+    });
+  };
+  bindRules();
+
   $$("details.set-sec", el).forEach(d => d.addEventListener("toggle", () => {
     if (d.open) opened.add(d.dataset.sec); else opened.delete(d.dataset.sec);
     saveSettingsOpen();
@@ -1600,13 +2342,14 @@ async function renderSettings() {
 async function loadDeployStatus() {
   const box = $("#s-deploy");
   if (!box) return;
-  let st;
-  try { st = await api("/oauth/status"); }
-  catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  let st, connData;
+  try {
+    [st, connData] = await Promise.all([api("/oauth/status"), api("/connectors").catch(() => ({ items: [] }))]);
+  } catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
   const badge = c => c.ok
     ? '<span class="badge cat-通知">通过</span>'
     : (c.optional ? '<span class="badge cat-未分类">可选</span>'
-      : '<span class="badge" style="color:var(--danger)">失败</span>');
+      : '<span class="badge risk-high">失败</span>');
   const checks = (st.checks || []).map(c =>
     `<div class="set-row"><div class="l">${esc(c.name)}<small>${esc(c.detail || "")}</small></div>${badge(c)}</div>`).join("");
   const channels = Object.entries(st.channels || {}).map(([, v]) => {
@@ -1616,13 +2359,16 @@ async function loadDeployStatus() {
     return `<div class="set-row"><div class="l">${esc(v.label)}<small>${esc(mode)}</small></div>`
       + `<span class="badge ${oauth ? "cat-通知" : "cat-未分类"}">${oauth ? "OAuth" : (methods.length ? "授权码" : "不可用")}</span></div>`;
   }).join("");
+  const connectorsHtml = (connData.items || []).map(c =>
+    `<div class="set-row"><div class="l">接入器：${esc(c.key)} (${esc(c.protocol)})<small>${esc(c.description || "")}</small></div>
+      <span class="badge cat-订阅">已注册</span></div>`).join("");
   const reauth = st.accounts?.reauth_required || [];
   const status = box.closest("details")?.querySelector(".sec-status");
   if (status) status.textContent = !st.ok ? "有失败项" : (reauth.length ? `${reauth.length} 个账户待重新授权` : "全部通过");
   box.innerHTML = `
-    <div class="provider-help">部署完成后打开本页即可确认回调域名、各服务商登录方式和待重新授权账户。</div>
+    <div class="provider-help">部署完成后打开本页即可确认回调域名、各服务商登录方式、已注册邮件接入器和待重新授权账户。</div>
     ${reauth.length ? `<div class="err">⚠ ${reauth.length} 个账户需要重新授权：${esc(reauth.map(r => `${r.provider}/${r.email}`).join("、"))}</div>` : ""}
-    ${checks}${channels}`;
+    ${connectorsHtml}${checks}${channels}`;
 }
 
 /* ---------- 弹窗 ---------- */

@@ -69,6 +69,7 @@ MailHub Governance 是一个本地优先的多邮箱聚合与自动治理服务�
 
 ```text
 app.py             FastAPI 路由、账户和消息操作
+connectors.py      可扩展邮箱连接器抽象、注册表与瞬时网络重试
 providers.py       服务商注册表：域名、IMAP 主机、认证方式
 mail_client.py     IMAP 会话、网易 ID、邮件解析
 oauth_auth.py      OAuth、设备码、可用认证方式和账户探测
@@ -123,6 +124,14 @@ uvicorn app:app --host 127.0.0.1 --port 8018
 
 打开 `http://127.0.0.1:8018`。
 
+也可以使用跨平台一键启动脚本（自动读取或首次生成 `.env` 中的随机 `MAILHUB_SECRET`，无需手动导出环境变量）：
+
+```bash
+python scripts/run_local.py --open
+# 零配置体验合成演示数据（不接真实邮箱，演示密码 demo-pass-2026）：
+python scripts/run_local.py --demo --open
+```
+
 ### 演示数据
 
 只想看看界面、不接真实邮箱时，可以生成一个完全合成的数据库：
@@ -138,7 +147,7 @@ $env:MAILHUB_SECRET = "demo-secret-not-for-production-0123456789"
 
 ```bash
 python -m pytest tests -q
-python -m py_compile *.py
+python -m compileall -q .
 node --check static/app.js
 ```
 
