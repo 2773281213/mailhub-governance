@@ -6,7 +6,7 @@ MailHub Governance 是一个本地优先的多邮箱聚合与自动治理服务�
 
 ## 功能概览
 
-- 聚合 QQ、网易 163/126/yeah.net、Gmail、Outlook、Yahoo 和自定义 IMAP 邮箱。
+- 聚合 QQ、网易 163/126/yeah.net、Gmail、Outlook、Yahoo、iCloud、阿里云邮箱、Fastmail、Zoho 和自定义 IMAP 邮箱。
 - 输入邮箱地址后自动识别服务商；未知域名才显示高级 IMAP 设置。
 - 网易邮箱使用各自的 IMAP SSL 主机，并在认证后发送 RFC 2971 `ID`。
 - Outlook 支持项目自有 Microsoft 应用的浏览器 OAuth 和设备码登录，设备凭据保留在服务器端。
@@ -61,6 +61,11 @@ MailHub Governance 是一个本地优先的多邮箱聚合与自动治理服务�
 | Gmail | `gmail.com`, `googlemail.com` | 浏览器 OAuth（需 Google 客户端）、应用专用密码 | `imap.gmail.com:993` |
 | Yahoo | `yahoo.com`、`ymail.com`、`rocketmail.com` 及各地区 `yahoo.*` | 应用专用密码 | `imap.mail.yahoo.com:993` |
 | Outlook / Hotmail | `outlook.com`, `hotmail.com`, `live.com`, `msn.com` | 浏览器 OAuth、设备码（需 Microsoft 客户端） | `outlook.office365.com:993` |
+| iCloud 邮箱 | `icloud.com`, `me.com`, `mac.com` | App 专用密码 | `imap.mail.me.com:993` |
+| 阿里云邮箱 | `aliyun.com` | 三方客户端安全密码 | `imap.aliyun.com:993` |
+| 阿里企业邮 | 企业自有域名，需手动选择 | 三方客户端安全密码 | `imap.qiye.aliyun.com:993` |
+| Fastmail | `fastmail.com`, `fastmail.fm`, `messagingengine.com` | App Password | `imap.fastmail.com:993` |
+| Zoho 邮箱 | `zohomail.com`, `zoho.com` | 应用专用密码（企业自有域或区域站点走自定义 IMAP） | `imap.zoho.com:993` |
 | 自定义 | 其他域名 | 密码 | 手工填写 |
 
 网易邮箱登录名必须是完整邮箱地址，凭据必须是客户端授权密码而不是网页登录密码。同一个邮箱不能重复添加，需要更换凭据或重新授权时在账户卡片上「编辑」或「重新授权」。OAuth 客户端的配置见 [OAUTH_SETUP.md](OAUTH_SETUP.md)。

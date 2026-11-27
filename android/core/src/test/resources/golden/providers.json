@@ -540,6 +540,213 @@
   },
   {
    "args": {
+    "key": "icloud"
+   },
+   "expected": {
+    "device_flow": false,
+    "domains": [
+     "icloud.com",
+     "me.com",
+     "mac.com"
+    ],
+    "host_for_oauth": "imap.mail.me.com",
+    "host_for_password": "imap.mail.me.com",
+    "imap_host": "imap.mail.me.com",
+    "imap_port": 993,
+    "key": "icloud",
+    "label": "iCloud 邮箱",
+    "netease_authorize_url": "",
+    "netease_web": "",
+    "note": "iCloud 邮件的第三方 IMAP 只接受 Apple 生成的 App 专用密码，不能使用 Apple 账户主密码。",
+    "oauth": "",
+    "oauth_imap_host": "",
+    "oauth_label": "",
+    "oauth_missing_hint": "",
+    "secret": {
+     "input_label": "Apple App 专用密码",
+     "kind": "app_password",
+     "prereq_links": [],
+     "setup_label": "打开 Apple 账户管理",
+     "setup_url": "https://account.apple.com/",
+     "steps": [
+      "先确保 Apple 账户已开启双重认证",
+      "登录 account.apple.com → 登录和安全 → App 专用密码，生成一个专用密码",
+      "回到这里，填写完整邮箱地址并将生成的 App 专用密码粘贴到下方"
+     ],
+     "troubleshoot": "Apple 官方说明（HT202304）中 IMAP 用户名通常填 @ 前的名称，无法连接时改用完整邮箱地址；本程序统一使用所填完整邮箱地址（email 字段）作为 IMAP 登录名。若使用历史 @me.com / @mac.com 别名认证失败，请改填 Apple 账户主 @icloud.com 完整地址；若确认 App 专用密码无误仍被拒绝，说明该账号仅接受不含 @ 的短用户名，当前版本暂不支持拆分登录名。"
+    },
+    "send_imap_id": false
+   },
+   "fn": "provider",
+   "id": "provider-icloud"
+  },
+  {
+   "args": {
+    "key": "aliyun"
+   },
+   "expected": {
+    "device_flow": false,
+    "domains": [
+     "aliyun.com"
+    ],
+    "host_for_oauth": "imap.aliyun.com",
+    "host_for_password": "imap.aliyun.com",
+    "imap_host": "imap.aliyun.com",
+    "imap_port": 993,
+    "key": "aliyun",
+    "label": "阿里云邮箱",
+    "netease_authorize_url": "",
+    "netease_web": "",
+    "note": "推荐使用三方客户端安全密码登录 IMAP。",
+    "oauth": "",
+    "oauth_imap_host": "",
+    "oauth_label": "",
+    "oauth_missing_hint": "",
+    "secret": {
+     "input_label": "阿里云邮箱三方客户端安全密码",
+     "kind": "app_password",
+     "prereq_links": [],
+     "setup_label": "打开阿里云邮箱",
+     "setup_url": "https://mail.aliyun.com/",
+     "steps": [
+      "登录网页版阿里云邮箱 → 设置 → 账户与安全，确认已开启 IMAP/SMTP 服务",
+      "在「三方客户端安全密码」中生成新密码，回到这里用完整邮箱地址和安全密码登录"
+     ],
+     "troubleshoot": "开启了三方客户端安全密码的账号不能使用网页登录密码连接 IMAP。"
+    },
+    "send_imap_id": false
+   },
+   "fn": "provider",
+   "id": "provider-aliyun"
+  },
+  {
+   "args": {
+    "key": "alimail"
+   },
+   "expected": {
+    "device_flow": false,
+    "domains": [],
+    "host_for_oauth": "imap.qiye.aliyun.com",
+    "host_for_password": "imap.qiye.aliyun.com",
+    "imap_host": "imap.qiye.aliyun.com",
+    "imap_port": 993,
+    "key": "alimail",
+    "label": "阿里企业邮",
+    "netease_authorize_url": "",
+    "netease_web": "",
+    "note": "企业自有域名无法自动识别，请在服务商里手动选择「阿里企业邮」。",
+    "oauth": "",
+    "oauth_imap_host": "",
+    "oauth_label": "",
+    "oauth_missing_hint": "",
+    "secret": {
+     "input_label": "阿里企业邮三方客户端安全密码",
+     "kind": "app_password",
+     "prereq_links": [],
+     "setup_label": "打开阿里企业邮",
+     "setup_url": "https://qiye.aliyun.com/",
+     "steps": [
+      "请确认企业管理员已允许开启 IMAP/SMTP 与第三方客户端登录",
+      "登录阿里企业邮网页版 → 设置 → 账户与安全 → 三方客户端安全密码，生成专用密码",
+      "回到这里，用完整邮箱地址和安全密码登录"
+     ],
+     "troubleshoot": "若提示账号或密码错误，请确认管理员已在企业后台开启该账号的 IMAP 服务，且填写的是三方客户端安全密码而非网页密码。"
+    },
+    "send_imap_id": false
+   },
+   "fn": "provider",
+   "id": "provider-alimail"
+  },
+  {
+   "args": {
+    "key": "fastmail"
+   },
+   "expected": {
+    "device_flow": false,
+    "domains": [
+     "fastmail.com",
+     "fastmail.fm",
+     "messagingengine.com"
+    ],
+    "host_for_oauth": "imap.fastmail.com",
+    "host_for_password": "imap.fastmail.com",
+    "imap_host": "imap.fastmail.com",
+    "imap_port": 993,
+    "key": "fastmail",
+    "label": "Fastmail",
+    "netease_authorize_url": "",
+    "netease_web": "",
+    "note": "Fastmail 的 IMAP 只接受 App Password；使用自有域名或其他 Fastmail 别名域时请手动选择「Fastmail」。",
+    "oauth": "",
+    "oauth_imap_host": "",
+    "oauth_label": "",
+    "oauth_missing_hint": "",
+    "secret": {
+     "input_label": "Fastmail 应用专用密码（App Password）",
+     "kind": "app_password",
+     "prereq_links": [],
+     "setup_label": "创建 Fastmail 应用密码",
+     "setup_url": "https://app.fastmail.com/settings/security/integrations",
+     "steps": [
+      "登录 Fastmail 网页版 → Settings → Privacy & Security → Integrations（或 Connected apps & API tokens）",
+      "点击 New app password，勾选 Mail（IMAP）权限并生成专用密码",
+      "把生成的应用专用密码粘贴到下方（普通登录密码无法用于 IMAP）"
+     ],
+     "troubleshoot": "Fastmail 强制第三方 IMAP 客户端使用独立的 App Password，填入主登录密码会直接认证失败。"
+    },
+    "send_imap_id": false
+   },
+   "fn": "provider",
+   "id": "provider-fastmail"
+  },
+  {
+   "args": {
+    "key": "zoho"
+   },
+   "expected": {
+    "device_flow": false,
+    "domains": [
+     "zohomail.com",
+     "zoho.com"
+    ],
+    "host_for_oauth": "imap.zoho.com",
+    "host_for_password": "imap.zoho.com",
+    "imap_host": "imap.zoho.com",
+    "imap_port": 993,
+    "key": "zoho",
+    "label": "Zoho 邮箱",
+    "netease_authorize_url": "",
+    "netease_web": "",
+    "note": "此预设适用于国际站个人邮箱（imap.zoho.com）；企业自有域名（imappro.zoho.com）或中国区/欧洲区等节点（如 imap.zoho.com.cn / imappro.zoho.com.cn / imap.zoho.eu）请改选「自定义 IMAP」手动填写对应服务器地址。",
+    "oauth": "",
+    "oauth_imap_host": "",
+    "oauth_label": "",
+    "oauth_missing_hint": "",
+    "secret": {
+     "input_label": "Zoho 应用专用密码（未开两步验证可填邮箱密码）",
+     "kind": "app_password",
+     "prereq_links": [
+      [
+       "开启 Zoho Mail IMAP 访问",
+       "https://mail.zoho.com/"
+      ]
+     ],
+     "setup_label": "打开 Zoho 账户安全",
+     "setup_url": "https://accounts.zoho.com/",
+     "steps": [
+      "先在 Zoho 网页邮箱「设置 → 邮件账户 → IMAP 访问」中勾选开启 IMAP",
+      "如账号已开启两步验证，前往 Zoho 账户「安全 → 应用专用密码」生成专用密码",
+      "回到这里，用完整邮箱地址和专用密码登录"
+     ],
+     "troubleshoot": "登录被拒绝或提示 IMAP 未启用时：请先在 Zoho 网页邮箱确认已勾选「IMAP 访问」（部分免费版计划需升级才支持 IMAP）；开启两步验证的账号必须使用应用专用密码，区域账号请前往对应站点（如 accounts.zoho.com.cn / accounts.zoho.eu）生成。"
+    },
+    "send_imap_id": false
+   },
+   "fn": "provider",
+   "id": "provider-zoho"
+  },
+  {
+   "args": {
     "key": "custom"
    },
    "expected": {
@@ -2590,6 +2797,438 @@
   },
   {
    "args": {
+    "email": "user@icloud.com"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-icloud.com-lower"
+  },
+  {
+   "args": {
+    "email": "USER@ICLOUD.COM"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-icloud.com-upper"
+  },
+  {
+   "args": {
+    "email": "User.Name+tag@Icloud.Com"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-icloud.com-mixed"
+  },
+  {
+   "args": {
+    "email": "user@mail.icloud.com"
+   },
+   "expected": "custom",
+   "fn": "detect",
+   "id": "detect-icloud-icloud.com-subdomain"
+  },
+  {
+   "args": {
+    "email": "@icloud.com"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-icloud.com-no-local"
+  },
+  {
+   "args": {
+    "email": "a@b@icloud.com"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-icloud.com-two-at"
+  },
+  {
+   "args": {
+    "email": "user@me.com"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-me.com-lower"
+  },
+  {
+   "args": {
+    "email": "USER@ME.COM"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-me.com-upper"
+  },
+  {
+   "args": {
+    "email": "User.Name+tag@Me.Com"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-me.com-mixed"
+  },
+  {
+   "args": {
+    "email": "user@mail.me.com"
+   },
+   "expected": "custom",
+   "fn": "detect",
+   "id": "detect-icloud-me.com-subdomain"
+  },
+  {
+   "args": {
+    "email": "@me.com"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-me.com-no-local"
+  },
+  {
+   "args": {
+    "email": "a@b@me.com"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-me.com-two-at"
+  },
+  {
+   "args": {
+    "email": "user@mac.com"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-mac.com-lower"
+  },
+  {
+   "args": {
+    "email": "USER@MAC.COM"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-mac.com-upper"
+  },
+  {
+   "args": {
+    "email": "User.Name+tag@Mac.Com"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-mac.com-mixed"
+  },
+  {
+   "args": {
+    "email": "user@mail.mac.com"
+   },
+   "expected": "custom",
+   "fn": "detect",
+   "id": "detect-icloud-mac.com-subdomain"
+  },
+  {
+   "args": {
+    "email": "@mac.com"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-mac.com-no-local"
+  },
+  {
+   "args": {
+    "email": "a@b@mac.com"
+   },
+   "expected": "icloud",
+   "fn": "detect",
+   "id": "detect-icloud-mac.com-two-at"
+  },
+  {
+   "args": {
+    "email": "user@aliyun.com"
+   },
+   "expected": "aliyun",
+   "fn": "detect",
+   "id": "detect-aliyun-aliyun.com-lower"
+  },
+  {
+   "args": {
+    "email": "USER@ALIYUN.COM"
+   },
+   "expected": "aliyun",
+   "fn": "detect",
+   "id": "detect-aliyun-aliyun.com-upper"
+  },
+  {
+   "args": {
+    "email": "User.Name+tag@Aliyun.Com"
+   },
+   "expected": "aliyun",
+   "fn": "detect",
+   "id": "detect-aliyun-aliyun.com-mixed"
+  },
+  {
+   "args": {
+    "email": "user@mail.aliyun.com"
+   },
+   "expected": "custom",
+   "fn": "detect",
+   "id": "detect-aliyun-aliyun.com-subdomain"
+  },
+  {
+   "args": {
+    "email": "@aliyun.com"
+   },
+   "expected": "aliyun",
+   "fn": "detect",
+   "id": "detect-aliyun-aliyun.com-no-local"
+  },
+  {
+   "args": {
+    "email": "a@b@aliyun.com"
+   },
+   "expected": "aliyun",
+   "fn": "detect",
+   "id": "detect-aliyun-aliyun.com-two-at"
+  },
+  {
+   "args": {
+    "email": "user@fastmail.com"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-fastmail.com-lower"
+  },
+  {
+   "args": {
+    "email": "USER@FASTMAIL.COM"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-fastmail.com-upper"
+  },
+  {
+   "args": {
+    "email": "User.Name+tag@Fastmail.Com"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-fastmail.com-mixed"
+  },
+  {
+   "args": {
+    "email": "user@mail.fastmail.com"
+   },
+   "expected": "custom",
+   "fn": "detect",
+   "id": "detect-fastmail-fastmail.com-subdomain"
+  },
+  {
+   "args": {
+    "email": "@fastmail.com"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-fastmail.com-no-local"
+  },
+  {
+   "args": {
+    "email": "a@b@fastmail.com"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-fastmail.com-two-at"
+  },
+  {
+   "args": {
+    "email": "user@fastmail.fm"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-fastmail.fm-lower"
+  },
+  {
+   "args": {
+    "email": "USER@FASTMAIL.FM"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-fastmail.fm-upper"
+  },
+  {
+   "args": {
+    "email": "User.Name+tag@Fastmail.Fm"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-fastmail.fm-mixed"
+  },
+  {
+   "args": {
+    "email": "user@mail.fastmail.fm"
+   },
+   "expected": "custom",
+   "fn": "detect",
+   "id": "detect-fastmail-fastmail.fm-subdomain"
+  },
+  {
+   "args": {
+    "email": "@fastmail.fm"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-fastmail.fm-no-local"
+  },
+  {
+   "args": {
+    "email": "a@b@fastmail.fm"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-fastmail.fm-two-at"
+  },
+  {
+   "args": {
+    "email": "user@messagingengine.com"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-messagingengine.com-lower"
+  },
+  {
+   "args": {
+    "email": "USER@MESSAGINGENGINE.COM"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-messagingengine.com-upper"
+  },
+  {
+   "args": {
+    "email": "User.Name+tag@Messagingengine.Com"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-messagingengine.com-mixed"
+  },
+  {
+   "args": {
+    "email": "user@mail.messagingengine.com"
+   },
+   "expected": "custom",
+   "fn": "detect",
+   "id": "detect-fastmail-messagingengine.com-subdomain"
+  },
+  {
+   "args": {
+    "email": "@messagingengine.com"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-messagingengine.com-no-local"
+  },
+  {
+   "args": {
+    "email": "a@b@messagingengine.com"
+   },
+   "expected": "fastmail",
+   "fn": "detect",
+   "id": "detect-fastmail-messagingengine.com-two-at"
+  },
+  {
+   "args": {
+    "email": "user@zohomail.com"
+   },
+   "expected": "zoho",
+   "fn": "detect",
+   "id": "detect-zoho-zohomail.com-lower"
+  },
+  {
+   "args": {
+    "email": "USER@ZOHOMAIL.COM"
+   },
+   "expected": "zoho",
+   "fn": "detect",
+   "id": "detect-zoho-zohomail.com-upper"
+  },
+  {
+   "args": {
+    "email": "User.Name+tag@Zohomail.Com"
+   },
+   "expected": "zoho",
+   "fn": "detect",
+   "id": "detect-zoho-zohomail.com-mixed"
+  },
+  {
+   "args": {
+    "email": "user@mail.zohomail.com"
+   },
+   "expected": "custom",
+   "fn": "detect",
+   "id": "detect-zoho-zohomail.com-subdomain"
+  },
+  {
+   "args": {
+    "email": "@zohomail.com"
+   },
+   "expected": "zoho",
+   "fn": "detect",
+   "id": "detect-zoho-zohomail.com-no-local"
+  },
+  {
+   "args": {
+    "email": "a@b@zohomail.com"
+   },
+   "expected": "zoho",
+   "fn": "detect",
+   "id": "detect-zoho-zohomail.com-two-at"
+  },
+  {
+   "args": {
+    "email": "user@zoho.com"
+   },
+   "expected": "zoho",
+   "fn": "detect",
+   "id": "detect-zoho-zoho.com-lower"
+  },
+  {
+   "args": {
+    "email": "USER@ZOHO.COM"
+   },
+   "expected": "zoho",
+   "fn": "detect",
+   "id": "detect-zoho-zoho.com-upper"
+  },
+  {
+   "args": {
+    "email": "User.Name+tag@Zoho.Com"
+   },
+   "expected": "zoho",
+   "fn": "detect",
+   "id": "detect-zoho-zoho.com-mixed"
+  },
+  {
+   "args": {
+    "email": "user@mail.zoho.com"
+   },
+   "expected": "custom",
+   "fn": "detect",
+   "id": "detect-zoho-zoho.com-subdomain"
+  },
+  {
+   "args": {
+    "email": "@zoho.com"
+   },
+   "expected": "zoho",
+   "fn": "detect",
+   "id": "detect-zoho-zoho.com-no-local"
+  },
+  {
+   "args": {
+    "email": "a@b@zoho.com"
+   },
+   "expected": "zoho",
+   "fn": "detect",
+   "id": "detect-zoho-zoho.com-two-at"
+  },
+  {
+   "args": {
     "email": "plainaddress"
    },
    "expected": "custom",
@@ -2998,6 +3637,126 @@
   },
   {
    "args": {
+    "key": "icloud"
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-icloud-exact"
+  },
+  {
+   "args": {
+    "key": "ICLOUD"
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-icloud-upper"
+  },
+  {
+   "args": {
+    "key": " icloud "
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-icloud-padded"
+  },
+  {
+   "args": {
+    "key": "aliyun"
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-aliyun-exact"
+  },
+  {
+   "args": {
+    "key": "ALIYUN"
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-aliyun-upper"
+  },
+  {
+   "args": {
+    "key": " aliyun "
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-aliyun-padded"
+  },
+  {
+   "args": {
+    "key": "alimail"
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-alimail-exact"
+  },
+  {
+   "args": {
+    "key": "ALIMAIL"
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-alimail-upper"
+  },
+  {
+   "args": {
+    "key": " alimail "
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-alimail-padded"
+  },
+  {
+   "args": {
+    "key": "fastmail"
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-fastmail-exact"
+  },
+  {
+   "args": {
+    "key": "FASTMAIL"
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-fastmail-upper"
+  },
+  {
+   "args": {
+    "key": " fastmail "
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-fastmail-padded"
+  },
+  {
+   "args": {
+    "key": "zoho"
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-zoho-exact"
+  },
+  {
+   "args": {
+    "key": "ZOHO"
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-zoho-upper"
+  },
+  {
+   "args": {
+    "key": " zoho "
+   },
+   "expected": false,
+   "fn": "needs_imap_id",
+   "id": "needs-imap-id-zoho-padded"
+  },
+  {
+   "args": {
     "key": "custom"
    },
    "expected": false,
@@ -3358,6 +4117,126 @@
   },
   {
    "args": {
+    "key": "icloud"
+   },
+   "expected": "icloud",
+   "fn": "get",
+   "id": "get-icloud-exact"
+  },
+  {
+   "args": {
+    "key": "ICLOUD"
+   },
+   "expected": "icloud",
+   "fn": "get",
+   "id": "get-icloud-upper"
+  },
+  {
+   "args": {
+    "key": "\ticloud\n"
+   },
+   "expected": "icloud",
+   "fn": "get",
+   "id": "get-icloud-padded"
+  },
+  {
+   "args": {
+    "key": "aliyun"
+   },
+   "expected": "aliyun",
+   "fn": "get",
+   "id": "get-aliyun-exact"
+  },
+  {
+   "args": {
+    "key": "ALIYUN"
+   },
+   "expected": "aliyun",
+   "fn": "get",
+   "id": "get-aliyun-upper"
+  },
+  {
+   "args": {
+    "key": "\taliyun\n"
+   },
+   "expected": "aliyun",
+   "fn": "get",
+   "id": "get-aliyun-padded"
+  },
+  {
+   "args": {
+    "key": "alimail"
+   },
+   "expected": "alimail",
+   "fn": "get",
+   "id": "get-alimail-exact"
+  },
+  {
+   "args": {
+    "key": "ALIMAIL"
+   },
+   "expected": "alimail",
+   "fn": "get",
+   "id": "get-alimail-upper"
+  },
+  {
+   "args": {
+    "key": "\talimail\n"
+   },
+   "expected": "alimail",
+   "fn": "get",
+   "id": "get-alimail-padded"
+  },
+  {
+   "args": {
+    "key": "fastmail"
+   },
+   "expected": "fastmail",
+   "fn": "get",
+   "id": "get-fastmail-exact"
+  },
+  {
+   "args": {
+    "key": "FASTMAIL"
+   },
+   "expected": "fastmail",
+   "fn": "get",
+   "id": "get-fastmail-upper"
+  },
+  {
+   "args": {
+    "key": "\tfastmail\n"
+   },
+   "expected": "fastmail",
+   "fn": "get",
+   "id": "get-fastmail-padded"
+  },
+  {
+   "args": {
+    "key": "zoho"
+   },
+   "expected": "zoho",
+   "fn": "get",
+   "id": "get-zoho-exact"
+  },
+  {
+   "args": {
+    "key": "ZOHO"
+   },
+   "expected": "zoho",
+   "fn": "get",
+   "id": "get-zoho-upper"
+  },
+  {
+   "args": {
+    "key": "\tzoho\n"
+   },
+   "expected": "zoho",
+   "fn": "get",
+   "id": "get-zoho-padded"
+  },
+  {
+   "args": {
     "key": "custom"
    },
    "expected": "custom",
@@ -3434,6 +4313,11 @@
     "gmail",
     "yahoo",
     "outlook",
+    "icloud",
+    "aliyun",
+    "alimail",
+    "fastmail",
+    "zoho",
     "custom"
    ],
    "fn": "provider_order",
