@@ -209,6 +209,15 @@ private fun ShellContent(
                         inboxViewModel.removeLocally(id)
                         viewModel.pop()
                     },
+                    onCategoryUpdated = { updated ->
+                        inboxViewModel.updateCategoryLocally(
+                            id = updated.id,
+                            category = updated.category,
+                            billTier = updated.billTier,
+                            displayCategory = updated.displayCategory,
+                            riskLevel = updated.riskLevel,
+                        )
+                    },
                     modifier = Modifier.weight(1f),
                     selectedTab = tabIndexFor(stack),
                     onSelectTab = viewModel::selectTab,

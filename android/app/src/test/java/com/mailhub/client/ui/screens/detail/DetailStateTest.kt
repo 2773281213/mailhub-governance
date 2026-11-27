@@ -1,5 +1,7 @@
 package com.mailhub.client.ui.screens.detail
 
+import com.mailhub.client.data.net.ApiError
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,5 +34,31 @@ class DetailStateTest {
         assertTrue("风险示例数据要保留验证码", message.otpCode.isNotBlank())
         assertTrue(message.isRisky)
         assertFalse(showsOtpBlock(message.isRisky, message.otpCode))
+    }
+
+    @Test
+    fun actionErrorDistinguishesMissingRouteFromMissingMessage() {
+        assertEquals(
+            UnsupportedServerFeatureText,
+            detailActionErrorText(ApiError.Server(404, "Not Found")),
+        )
+        assertEquals(
+            UnsupportedServerFeatureText,
+            detailActionErrorText(ApiError.Server(404, null)),
+        )
+        assertEquals(
+            "邮件不存在",
+            detailActionErrorText(ApiError.Server(404, "邮件不存在")),
+        )
+    }
+
+    @Test
+    fun decisionHelpersFormatTransitionAndSixMinistrySignals() {
+        val first = sampleDecisions().first()
+        assertEquals("其他 → 通知", decisionTransitionText(first))
+        assertEquals(
+            "自动发信 · 订阅信号 · 群发头 · 基线:通知 · 经AI复核",
+            decisionEvidenceSummary(first.evidence),
+        )
     }
 }

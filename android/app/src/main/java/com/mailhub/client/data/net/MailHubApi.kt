@@ -3,10 +3,13 @@ package com.mailhub.client.data.net
 import com.mailhub.client.data.model.Account
 import com.mailhub.client.data.model.BatchRequest
 import com.mailhub.client.data.model.BatchResult
+import com.mailhub.client.data.model.CategoryUpdateRequest
+import com.mailhub.client.data.model.CategoryUpdateResult
 import com.mailhub.client.data.model.GovernanceRunRequest
 import com.mailhub.client.data.model.GovernanceStatus
 import com.mailhub.client.data.model.LoginRequest
 import com.mailhub.client.data.model.LoginResponse
+import com.mailhub.client.data.model.MessageDecisions
 import com.mailhub.client.data.model.MessageDetail
 import com.mailhub.client.data.model.MessagePage
 import com.mailhub.client.data.model.Meta
@@ -62,6 +65,18 @@ interface MailHubApi {
         @Path("id") id: Long,
         @Query("mark_read") markRead: Boolean = true,
     ): MessageDetail
+
+    @POST("api/messages/{id}/category")
+    suspend fun updateMessageCategory(
+        @Path("id") id: Long,
+        @Body body: CategoryUpdateRequest,
+    ): CategoryUpdateResult
+
+    @GET("api/messages/{id}/decisions")
+    suspend fun messageDecisions(
+        @Path("id") id: Long,
+        @Query("limit") limit: Int = 20,
+    ): MessageDecisions
 
     @POST("api/messages/batch")
     suspend fun batch(@Body body: BatchRequest): BatchResult

@@ -72,4 +72,28 @@ class DetailScreenshotTest {
     @Config(qualifiers = "w360dp-h1700dp-xxhdpi")
     fun detailPlainGridLightW360() =
         capture("detail_plain_grid_light_w360", detailFixtureState(plainDetail()), overlay = true)
+
+    @Test
+    @Config(qualifiers = "w360dp-h1900dp-xxhdpi")
+    fun detailCategoryEditLightW360() = capture(
+        "detail_category_edit_light_w360",
+        detailFixtureState(riskyDetail()).copy(
+            editingCategory = true,
+            selectedCategory = "安全",
+            clearRisk = true,
+        ),
+        overlay = false,
+    )
+
+    @Test
+    @Config(qualifiers = "w360dp-h2100dp-xxhdpi")
+    fun detailDecisionsLightW360() = capture(
+        "detail_decisions_light_w360",
+        detailFixtureState(plainDetail()).copy(
+            decisionsExpanded = true,
+            decisionsLoaded = true,
+            decisions = sampleDecisions(),
+        ),
+        overlay = false,
+    )
 }

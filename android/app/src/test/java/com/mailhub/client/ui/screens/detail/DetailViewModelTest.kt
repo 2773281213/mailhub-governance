@@ -3,6 +3,10 @@ package com.mailhub.client.ui.screens.detail
 import com.mailhub.client.data.model.Account
 import com.mailhub.client.data.model.BatchRequest
 import com.mailhub.client.data.model.BatchResult
+import com.mailhub.client.data.model.CategoryUpdateResult
+import com.mailhub.client.data.model.DecisionCurrent
+import com.mailhub.client.data.model.DefaultEditableCategories
+import com.mailhub.client.data.model.MessageDecisions
 import com.mailhub.client.data.model.MessageDetail
 import com.mailhub.client.data.model.Meta
 import com.mailhub.client.data.net.ApiError
@@ -47,6 +51,8 @@ class DetailViewModelTest {
 
         val batches = mutableListOf<BatchRequest>()
         val messageCalls = mutableListOf<Pair<Long, Boolean>>()
+        val categoryCalls = mutableListOf<Triple<Long, String, Boolean>>()
+        val decisionCalls = mutableListOf<Long>()
 
         /** 默认：不带 override_protection 的删除被安全策略拦下，带上之后成功。 */
         var batchResult: (BatchRequest) -> Result<BatchResult> = { request ->
@@ -57,13 +63,44 @@ class DetailViewModelTest {
             }
         }
 
+        var categoryResult: (Long, String, Boolean) -> Result<CategoryUpdateResult> =
+            { id, category, clearRisk ->
+                val tier = if (category == "账单") "重要" else ""
+                val display = if (category == "账单") "重要账单" else category
+                val risk = if (clearRisk && category != "可疑") "none" else detail.riskLevel
+                Result.success(
+                    CategoryUpdateResult(
+                        ok = true,
+                        id = id,
+                        category = category,
+                        billTier = tier,
+                        displayCategory = display,
+                        riskLevel = risk,
+                        auditId = 77L,
+                    ),
+                )
+            }
+
+        var decisionsResult: (Long) -> Result<MessageDecisions> = { id ->
+            Result.success(
+                MessageDecisions(
+                    messageId = id,
+                    current = DecisionCurrent(id = id, category = detail.category),
+                    decisions = sampleDecisions(),
+                ),
+            )
+        }
+
         override suspend fun message(id: Long, markRead: Boolean): Result<MessageDetail> {
             messageCalls += id to markRead
             return Result.success(detail)
         }
 
         override suspend fun meta(): Result<Meta> = Result.success(
-            Meta(displayCategories = DetailFixtureCategories),
+            Meta(
+                categories = DefaultEditableCategories,
+                displayCategories = DetailFixtureCategories,
+            ),
         )
 
         override suspend fun accounts(): Result<List<Account>> = Result.success(DetailFixtureAccounts)
@@ -71,6 +108,20 @@ class DetailViewModelTest {
         override suspend fun batch(request: BatchRequest): Result<BatchResult> {
             batches += request
             return batchResult(request)
+        }
+
+        override suspend fun updateCategory(
+            id: Long,
+            category: String,
+            clearRisk: Boolean,
+        ): Result<CategoryUpdateResult> {
+            categoryCalls += Triple(id, category, clearRisk)
+            return categoryResult(id, category, clearRisk)
+        }
+
+        override suspend fun decisions(id: Long): Result<MessageDecisions> {
+            decisionCalls += id
+            return decisionsResult(id)
         }
     }
 
@@ -199,5 +250,99 @@ class DetailViewModelTest {
         assertFalse(viewModel.state.value.showExternalImages)
         viewModel.onEvent(DetailEvent.ShowExternalImages)
         assertTrue(viewModel.state.value.showExternalImages)
+    }
+
+    @Test
+    fun categoryCorrectionUpdatesDetailClearsRiskAndNotifiesShell() = runTest(dispatcher) {
+        val gateway = FakeDetailGateway(riskyDetail())
+        val viewModel = DetailViewModel(gateway)
+        viewModel.onEnter(42)
+        advanceUntilIdle()
+
+        viewModel.onEvent(DetailEvent.ToggleCategoryEditor)
+        assertTrue(viewModel.state.value.editingCategory)
+        assertEquals("可疑", viewModel.state.value.selectedCategory)
+
+        // 仍为「可疑」时不允许勾上清除风险；改选「安全」后可清除风险
+        viewModel.onEvent(DetailEvent.SetClearRisk(true))
+        assertFalse(viewModel.state.value.clearRisk)
+        viewModel.onEvent(DetailEvent.SelectCategory("安全"))
+        viewModel.onEvent(DetailEvent.SetClearRisk(true))
+        assertTrue(viewModel.state.value.clearRisk)
+
+        // 再切回「可疑」必须自动复位 clearRisk
+        viewModel.onEvent(DetailEvent.SelectCategory("可疑"))
+        assertFalse(viewModel.state.value.clearRisk)
+
+        // 选「账单」并勾选清除风险后提交
+        viewModel.onEvent(DetailEvent.SelectCategory("账单"))
+        viewModel.onEvent(DetailEvent.SetClearRisk(true))
+        viewModel.onEvent(DetailEvent.SubmitCategory)
+        advanceUntilIdle()
+
+        assertEquals(listOf(Triple(42L, "账单", true)), gateway.categoryCalls)
+        val state = viewModel.state.value
+        assertFalse(state.editingCategory)
+        assertFalse(state.updatingCategory)
+        assertEquals("账单", state.message?.category)
+        assertEquals("重要", state.message?.billTier)
+        assertEquals("重要账单", state.message?.displayCategory)
+        assertEquals("none", state.message?.riskLevel)
+        assertEquals("", state.message?.riskReasons)
+        assertEquals("户部", state.message?.governanceMinistry)
+        assertEquals("已改为「重要账单」", state.notice)
+        assertEquals(
+            CategorySyncUpdate(42L, "账单", "重要", "重要账单", "none"),
+            state.categoryUpdated,
+        )
+
+        viewModel.clearCategoryUpdated()
+        assertNull(viewModel.state.value.categoryUpdated)
+    }
+
+    @Test
+    fun decisionsLoadLazilyOnceOnFirstExpand() = runTest(dispatcher) {
+        val gateway = FakeDetailGateway(plainDetail())
+        val viewModel = DetailViewModel(gateway)
+        viewModel.onEnter(91)
+        advanceUntilIdle()
+
+        assertTrue("未展开时不提前请求裁决轨迹", gateway.decisionCalls.isEmpty())
+
+        viewModel.onEvent(DetailEvent.ToggleDecisions)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.decisionsExpanded)
+        assertTrue(viewModel.state.value.decisionsLoaded)
+        assertEquals(2, viewModel.state.value.decisions.size)
+        assertEquals(listOf(91L), gateway.decisionCalls)
+
+        // 收起再展开不重复发请求
+        viewModel.onEvent(DetailEvent.ToggleDecisions)
+        assertFalse(viewModel.state.value.decisionsExpanded)
+        viewModel.onEvent(DetailEvent.ToggleDecisions)
+        advanceUntilIdle()
+        assertEquals(listOf(91L), gateway.decisionCalls)
+    }
+
+    @Test
+    fun olderRemoteServer404DegradesGracefullyWithoutCrashing() = runTest(dispatcher) {
+        val gateway = FakeDetailGateway(plainDetail())
+        gateway.categoryResult = { _, _, _ -> Result.failure(ApiError.Server(404, "Not Found")) }
+        gateway.decisionsResult = { Result.failure(ApiError.Server(404, "Not Found")) }
+        val viewModel = DetailViewModel(gateway)
+        viewModel.onEnter(91)
+        advanceUntilIdle()
+
+        viewModel.onEvent(DetailEvent.ToggleCategoryEditor)
+        viewModel.onEvent(DetailEvent.SelectCategory("重要"))
+        viewModel.onEvent(DetailEvent.SubmitCategory)
+        advanceUntilIdle()
+        assertEquals(UnsupportedServerFeatureText, viewModel.state.value.notice)
+        assertEquals("通知", viewModel.state.value.message?.category)
+
+        viewModel.onEvent(DetailEvent.ToggleDecisions)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.decisionsExpanded)
+        assertEquals(UnsupportedServerFeatureText, viewModel.state.value.decisionsError)
     }
 }

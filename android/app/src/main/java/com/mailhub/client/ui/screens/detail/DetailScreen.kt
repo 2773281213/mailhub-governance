@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mailhub.client.data.model.DecisionRecord
 import com.mailhub.client.data.model.MessageDetail
 import com.mailhub.client.ui.screens.common.PageMeta
 import com.mailhub.client.ui.screens.common.SensitiveClipboard
@@ -26,13 +27,16 @@ import com.mailhub.client.ui.screens.common.rememberSensitiveClipboard
 import com.mailhub.client.ui.screens.shell.AppTabs
 import com.mailhub.client.ui.swiss.ConfirmPanel
 import com.mailhub.client.ui.swiss.ErrorState
+import com.mailhub.client.ui.swiss.FilterOption
 import com.mailhub.client.ui.swiss.GridRow
+import com.mailhub.client.ui.swiss.HairlineRule
 import com.mailhub.client.ui.swiss.LoadingRule
 import com.mailhub.client.ui.swiss.LocalGridSpec
 import com.mailhub.client.ui.swiss.LocalGridWidth
 import com.mailhub.client.ui.swiss.LocalSwissColors
 import com.mailhub.client.ui.swiss.PageTitle
 import com.mailhub.client.ui.swiss.SText
+import com.mailhub.client.ui.swiss.SectionHeader
 import com.mailhub.client.ui.swiss.SwissButton
 import com.mailhub.client.ui.swiss.SwissButtonKind
 import com.mailhub.client.ui.swiss.SwissPalette
@@ -40,6 +44,8 @@ import com.mailhub.client.ui.swiss.SwissScaffold
 import com.mailhub.client.ui.swiss.SwissSnackbar
 import com.mailhub.client.ui.swiss.SwissSpace
 import com.mailhub.client.ui.swiss.SwissTabBar
+import com.mailhub.client.ui.swiss.SwissTextButton
+import com.mailhub.client.ui.swiss.SwissToggle
 import com.mailhub.client.ui.swiss.SwissType
 import com.mailhub.client.ui.swiss.TableRow
 import com.mailhub.client.ui.swiss.cols
@@ -184,6 +190,28 @@ private fun DetailBody(
         value = message.governanceMinistry.ifBlank { DetailEmptyValue },
     )
     TableRow(label = "判定依据", value = judgeReasonText(message))
+    HairlineRule(color = colors.foreground)
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+    GridRow {
+        SwissTextButton(
+            text = if (state.editingCategory) "收起改类 ↑" else "修改分类 →",
+            onClick = { onEvent(DetailEvent.ToggleCategoryEditor) },
+            enabled = !state.updatingCategory && !state.deleting,
+            modifier = Modifier.cols(1, 6),
+        )
+        SwissTextButton(
+            text = if (state.decisionsExpanded) "收起溯源 ↑" else "裁决溯源 →",
+            onClick = { onEvent(DetailEvent.ToggleDecisions) },
+            enabled = !state.deleting,
+            modifier = Modifier.cols(7, 6),
+        )
+    }
+    if (state.editingCategory) {
+        CategoryEditorSection(state = state, isRisky = message.isRisky, onEvent = onEvent)
+    }
+    if (state.decisionsExpanded) {
+        DecisionTraceSection(state = state, zoneId = meta.zoneId, onEvent = onEvent)
+    }
     Spacer(modifier = Modifier.height(SwissSpace.S))
 
     if (showsOtpBlock(isRisky = message.isRisky, otpCode = message.otpCode)) {
@@ -249,6 +277,144 @@ private fun DetailBody(
         )
     }
     Spacer(modifier = Modifier.height(SwissSpace.Xl))
+}
+
+/** 每行 3 个基础分类筛选项，每项占 4 栏，铺满 12 栏。 */
+private const val CategoryOptionsPerRow = 3
+
+/** 内联单封分类纠偏面板：8 个基础分类 + 风险清除开关（仅风险邮件改到非可疑时显示）+ 保存/取消。 */
+@Composable
+private fun CategoryEditorSection(
+    state: DetailUiState,
+    isRisky: Boolean,
+    onEvent: (DetailEvent) -> Unit,
+) {
+    val colors = LocalSwissColors.current
+    HairlineRule(color = colors.foreground)
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+    GridRow {
+        SText(
+            text = "修正分类",
+            style = SwissType.caption(),
+            modifier = Modifier.cols(1, 12),
+            color = colors.foreground,
+            maxLines = 1,
+        )
+    }
+    state.editableCategories.chunked(CategoryOptionsPerRow).forEach { row ->
+        GridRow {
+            row.forEachIndexed { column, category ->
+                FilterOption(
+                    text = category,
+                    selected = category == state.selectedCategory,
+                    onClick = { onEvent(DetailEvent.SelectCategory(category)) },
+                    modifier = Modifier.cols(1 + column * 4, 4),
+                )
+            }
+        }
+    }
+    if (isRisky && state.selectedCategory != "可疑") {
+        Spacer(modifier = Modifier.height(SwissSpace.Xs))
+        GridRow {
+            SwissToggle(
+                checked = state.clearRisk,
+                onCheckedChange = { onEvent(DetailEvent.SetClearRisk(it)) },
+                label = "同时清除风险标记",
+                modifier = Modifier.cols(1, 12),
+            )
+        }
+    }
+    Spacer(modifier = Modifier.height(SwissSpace.S))
+    GridRow {
+        SwissButton(
+            text = if (state.updatingCategory) "保存中" else "保存分类",
+            onClick = { onEvent(DetailEvent.SubmitCategory) },
+            kind = SwissButtonKind.Primary,
+            enabled = !state.updatingCategory && state.selectedCategory.isNotBlank(),
+            modifier = Modifier.cols(1, 6),
+        )
+        SwissButton(
+            text = "取消",
+            onClick = { onEvent(DetailEvent.CancelCategoryEditor) },
+            kind = SwissButtonKind.Outline,
+            enabled = !state.updatingCategory,
+            modifier = Modifier.cols(7, 6),
+        )
+    }
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+}
+
+/** 内联三省六部裁决溯源面板：按需加载，只展示布尔/枚举证据与流转轨迹，不含邮件原文。 */
+@Composable
+private fun DecisionTraceSection(
+    state: DetailUiState,
+    zoneId: String,
+    onEvent: (DetailEvent) -> Unit,
+) {
+    val colors = LocalSwissColors.current
+    SectionHeader(index = "01", title = "裁决溯源")
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+    when {
+        state.decisionsLoading -> LoadingRule()
+
+        state.decisionsError != null -> {
+            GridRow {
+                SText(
+                    text = state.decisionsError,
+                    style = SwissType.body(),
+                    modifier = Modifier.cols(1, 12),
+                    color = colors.foreground,
+                )
+            }
+            if (state.decisionsError != UnsupportedServerFeatureText) {
+                Spacer(modifier = Modifier.height(SwissSpace.Xs))
+                GridRow {
+                    SwissTextButton(
+                        text = "重试 →",
+                        onClick = { onEvent(DetailEvent.ReloadDecisions) },
+                        modifier = Modifier.cols(1, 4),
+                    )
+                }
+            }
+        }
+
+        state.decisions.isEmpty() -> {
+            GridRow {
+                SText(
+                    text = "暂无自动治理轨迹（入库规则直判或尚未执行自动分拣）。",
+                    style = SwissType.caption(),
+                    modifier = Modifier.cols(1, 12),
+                    color = colors.foreground,
+                )
+            }
+        }
+
+        else -> {
+            state.decisions.forEachIndexed { index, record ->
+                DecisionRecordBlock(
+                    order = state.decisions.size - index,
+                    record = record,
+                    zoneId = zoneId,
+                )
+            }
+        }
+    }
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+}
+
+@Composable
+private fun DecisionRecordBlock(
+    order: Int,
+    record: DecisionRecord,
+    zoneId: String,
+) {
+    TableRow(label = "裁决 #$order", value = decisionSummaryLine(record, zoneId))
+    TableRow(label = "分类流转", value = decisionTransitionText(record))
+    TableRow(label = "裁决理由", value = record.reason.ifBlank { DetailEmptyValue })
+    val signals = decisionEvidenceSummary(record.evidence)
+    if (signals.isNotEmpty()) {
+        TableRow(label = "六部信号", value = signals)
+    }
 }
 
 /** 风险邮件没有给出原因时的兜底说明。 */
@@ -387,6 +553,7 @@ fun DetailScreenHost(
     onMarkedUnread: (Long) -> Unit,
     onDeleted: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onCategoryUpdated: (CategorySyncUpdate) -> Unit = {},
     selectedTab: Int = 1,
     onSelectTab: (Int) -> Unit = {},
     onBack: () -> Unit = {},
@@ -405,6 +572,11 @@ fun DetailScreenHost(
     }
     LaunchedEffect(state.deleted) {
         if (state.deleted) onDeleted(messageId)
+    }
+    LaunchedEffect(state.categoryUpdated) {
+        val updated = state.categoryUpdated ?: return@LaunchedEffect
+        onCategoryUpdated(updated)
+        viewModel.clearCategoryUpdated()
     }
     LaunchedEffect(state.linkToOpen) {
         val url = state.linkToOpen ?: return@LaunchedEffect

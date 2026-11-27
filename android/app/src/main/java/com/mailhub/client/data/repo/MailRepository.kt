@@ -3,8 +3,11 @@ package com.mailhub.client.data.repo
 import com.mailhub.client.data.model.Account
 import com.mailhub.client.data.model.BatchRequest
 import com.mailhub.client.data.model.BatchResult
+import com.mailhub.client.data.model.CategoryUpdateRequest
+import com.mailhub.client.data.model.CategoryUpdateResult
 import com.mailhub.client.data.model.GovernanceRunRequest
 import com.mailhub.client.data.model.GovernanceStatus
+import com.mailhub.client.data.model.MessageDecisions
 import com.mailhub.client.data.model.MessageDetail
 import com.mailhub.client.data.model.MessagePage
 import com.mailhub.client.data.model.Meta
@@ -53,6 +56,17 @@ class MailRepository(private val sessionManager: SessionManager) {
 
     suspend fun message(id: Long, markRead: Boolean = false): Result<MessageDetail> =
         call { it.message(id, markRead) }
+
+    suspend fun updateMessageCategory(
+        id: Long,
+        category: String,
+        clearRisk: Boolean = false,
+    ): Result<CategoryUpdateResult> = call {
+        it.updateMessageCategory(id, CategoryUpdateRequest(category = category, clearRisk = clearRisk))
+    }
+
+    suspend fun messageDecisions(id: Long, limit: Int = 20): Result<MessageDecisions> =
+        call { it.messageDecisions(id, limit) }
 
     suspend fun batch(request: BatchRequest): Result<BatchResult> = call { it.batch(request) }
 

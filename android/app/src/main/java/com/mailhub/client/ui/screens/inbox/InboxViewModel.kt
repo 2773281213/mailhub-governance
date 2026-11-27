@@ -308,6 +308,42 @@ class InboxViewModel(
             state.copy(items = state.items.filterNot { it.id == id }, selected = state.selected - id)
         }
     }
+
+    /** 详情页单封改分类成功后就地更新收件箱对应行的分类与风险标记。 */
+    fun updateCategoryLocally(
+        id: Long,
+        category: String,
+        billTier: String,
+        displayCategory: String,
+        riskLevel: String,
+    ) {
+        _state.update { state ->
+            val filterCat = state.filters.category
+            val matchesFilter = filterCat.isEmpty() ||
+                filterCat == displayCategory ||
+                filterCat == category
+            val updatedItems = if (!matchesFilter) {
+                state.items.filterNot { it.id == id }
+            } else {
+                state.items.map { item ->
+                    if (item.id == id) {
+                        item.copy(
+                            category = category,
+                            billTier = billTier,
+                            displayCategory = displayCategory,
+                            riskLevel = riskLevel,
+                        )
+                    } else {
+                        item
+                    }
+                }
+            }
+            state.copy(
+                items = updatedItems,
+                selected = if (matchesFilter) state.selected else state.selected - id,
+            )
+        }
+    }
 }
 
 /** 手工工厂：收件箱只依赖邮件仓库。 */
