@@ -125,6 +125,7 @@ private val SETTINGS_FIELDS: List<BodyField> = listOf(
     "clean_server" to BodyType.BOOL,
     "clean_bill_minor_days" to BodyType.INT,
     "sync_read_state" to BodyType.BOOL,
+    "imap_idle_enabled" to BodyType.BOOL,
     "bill_amount_threshold" to BodyType.FLOAT,
     "bill_routine_count" to BodyType.INT,
     "bill_auto_renew" to BodyType.STRING,

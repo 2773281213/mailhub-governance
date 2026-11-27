@@ -482,6 +482,7 @@
      "google_oauth_configuration_error": "",
      "google_oauth_configured": false,
      "google_oauth_source": "",
+     "imap_idle_enabled": false,
      "microsoft_oauth_callback_url": "https://local.mailhub.invalid/api/oauth/outlook/callback",
      "microsoft_oauth_client_id": "",
      "microsoft_oauth_client_secret_set": false,

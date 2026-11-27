@@ -728,8 +728,10 @@ def _upsert_oauth_account(tx: dict, token_data: dict) -> int:
             oauth_reauth_required=0, poll_interval=?, color=?, enabled=1, last_error=''
             WHERE id=?""", common_values + (account_id,))
     conn.commit()
+    import imap_idle
     import sync
     sync.engine.trigger(account_id)
+    imap_idle.manager.reconcile()
     return account_id
 
 

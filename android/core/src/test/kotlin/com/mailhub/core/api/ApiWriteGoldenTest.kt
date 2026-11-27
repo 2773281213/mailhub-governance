@@ -394,7 +394,7 @@ class ApiWriteGoldenTest {
         val SETTINGS_KEYS = listOf(
             "ai_enabled", "ai_base_url", "ai_model", "ai_send_body", "ai_scope",
             "ai_backfill_days", "clean_otp_days", "clean_server", "clean_bill_minor_days",
-            "sync_read_state", "digest_hour", "notify_important", "notify_otp", "body_keep_days",
+            "sync_read_state", "imap_idle_enabled", "digest_hour", "notify_important", "notify_otp", "body_keep_days",
             "bill_amount_threshold", "bill_routine_count", "bill_auto_renew", "bill_refund",
             "notify_tg_chat", "notify_bark_url_enc", "notify_bark_url", "notify_tg_token_enc",
             "notify_tg_token", "notify_onepush_enc", "ai_key_enc", "admin_hash",

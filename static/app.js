@@ -2125,7 +2125,7 @@ async function renderSettings() {
     microsoft: s.microsoft_oauth_configured ? "已启用" : (s.microsoft_oauth_device_configured ? "仅设备码" : "未配置"),
     deploy: "",
     notify: channelCount ? `${channelCount} 个通道` : "未配置",
-    clean: s.clean_otp_days ? `验证码保留 ${s.clean_otp_days} 天` : "不自动清理",
+    clean: (s.clean_otp_days ? `验证码保留 ${s.clean_otp_days} 天` : "不自动清理") + (s.imap_idle_enabled ? " · IDLE 实验已开" : ""),
     data: "手动下载",
     password: "",
     rules: rules.length ? `${rules.length} 条` : "暂无",
@@ -2275,6 +2275,8 @@ async function renderSettings() {
             <label class="switch"><input type="checkbox" id="s-clean-server" ${s.clean_server ? "checked" : ""}></label></div>
           <div class="set-row"><div class="l">与邮箱服务器同步已读状态（双向）<small>开启后两端已读/未读状态互通</small></div>
             <label class="switch"><input type="checkbox" id="s-sync-read" ${s.sync_read_state ? "checked" : ""}></label></div>
+          <div class="set-row"><div class="l">IMAP IDLE 实时唤醒 <span class="badge cat-未分类">实验性</span><small>实验性、默认关闭、未经真实服务器长时间验证。开启后仅建立只读 EXAMINE + IDLE 连接唤醒同步（每账户最多 1 条，全局最多 6 条），不改任何服务器状态</small></div>
+            <label class="switch"><input type="checkbox" id="s-imap-idle" ${s.imap_idle_enabled ? "checked" : ""}></label></div>
           <div class="set-row"><div class="l">正文保留天数<small>超期只清正文、保留标题/摘要/验证码</small></div>
             <input id="s-body-days" type="number" min="0" value="${s.body_keep_days}" style="max-width:90px"></div>
         </div>
@@ -2351,6 +2353,8 @@ async function renderSettings() {
     };
     const syncRead = $("#s-sync-read");
     if (syncRead && syncRead.checked !== !!s.sync_read_state) body.sync_read_state = syncRead.checked;
+    const imapIdle = $("#s-imap-idle");
+    if (imapIdle && imapIdle.checked !== !!s.imap_idle_enabled) body.imap_idle_enabled = imapIdle.checked;
     const googleId = $("#s-google-id");
     if (googleId && !googleId.disabled) {
       body.google_oauth_client_id = googleId.value.trim();

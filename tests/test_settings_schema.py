@@ -15,6 +15,7 @@ import pytest  # noqa: E402
 
 import app as mailhub_app  # noqa: E402
 import db  # noqa: E402
+import imap_idle  # noqa: E402
 import notify  # noqa: E402
 import settings_schema  # noqa: E402
 import sync  # noqa: E402
@@ -24,6 +25,7 @@ PLAIN_KEYS = (
     "clean_server",
     "clean_bill_minor_days",
     "sync_read_state",
+    "imap_idle_enabled",
     "digest_hour",
     "notify_tg_chat",
     "notify_important",
@@ -37,6 +39,7 @@ DEFAULTS = {
     "clean_server": False,
     "clean_bill_minor_days": 0,
     "sync_read_state": False,
+    "imap_idle_enabled": False,
     "digest_hour": 8,
     "notify_tg_chat": "",
     "notify_important": True,
@@ -49,6 +52,7 @@ READERS = {
     "clean_server": settings_schema.get_bool,
     "clean_bill_minor_days": settings_schema.get_int,
     "sync_read_state": settings_schema.get_bool,
+    "imap_idle_enabled": settings_schema.get_bool,
     "digest_hour": settings_schema.get_int,
     "notify_tg_chat": settings_schema.get_str,
     "notify_important": settings_schema.get_bool,
@@ -63,8 +67,9 @@ def _delete_plain_settings(conn):
 
 
 @pytest.fixture(autouse=True)
-def empty_plain_settings():
-    """每个用例开始前清空这 9 个键，结束后把它们恢复成用例开始前的样子。"""
+def empty_plain_settings(monkeypatch):
+    """每个用例开始前清空这 10 个键，结束后把它们恢复成用例开始前的样子。"""
+    monkeypatch.setattr(imap_idle.manager, "reconcile", lambda: None)
     db.init_db()
     conn = db.get_conn()
     before = {
@@ -185,6 +190,7 @@ WRITE_CASES = {
     "clean_server": (True, "1"),
     "clean_bill_minor_days": (7, "7"),
     "sync_read_state": (True, "1"),
+    "imap_idle_enabled": (True, "1"),
     "digest_hour": (7, "7"),
     "notify_tg_chat": ("  @chan  ", "@chan"),
     "notify_important": (False, "0"),
@@ -198,6 +204,7 @@ NON_DEFAULT = {
     "clean_server": "1",
     "clean_bill_minor_days": "6",
     "sync_read_state": "1",
+    "imap_idle_enabled": "1",
     "digest_hour": "5",
     "notify_tg_chat": "-100999",
     "notify_important": "0",

@@ -831,6 +831,7 @@ class LocalApi(
                 "clean_otp_days" to SettingsSchema.getInt(db, "clean_otp_days"),
                 "clean_server" to SettingsSchema.getBool(db, "clean_server"),
                 "sync_read_state" to readStateSyncEnabled(),
+                "imap_idle_enabled" to SettingsSchema.getBool(db, "imap_idle_enabled"),
                 "clean_bill_minor_days" to SettingsSchema.getInt(db, "clean_bill_minor_days"),
                 "bill_amount_threshold" to floatSetting(
                     "bill_amount_threshold",

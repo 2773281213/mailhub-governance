@@ -48,6 +48,7 @@ for _name in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "MICROSOFT_CLIENT_ID",
 _common.prepare_imports()
 
 import db  # noqa: E402
+import imap_idle  # noqa: E402
 import oauth_auth  # noqa: E402
 import sessions  # noqa: E402
 import sync  # noqa: E402
@@ -113,7 +114,7 @@ def _probe_stub(account, credential):
     raise RuntimeError(f"未知的探测模式 {mode}")
 
 
-def _trigger_stub(acc_id: int):
+def _trigger_stub(acc_id: int, *, clear_backoff: bool = True):
     CALLS.append({"kind": "trigger", "id": int(acc_id)})
 
 
@@ -420,6 +421,8 @@ SETTINGS_REQUESTS = [
     ("settings_clean_server_true", {"clean_server": True}),
     ("settings_clean_bill_minor_days_7", {"clean_bill_minor_days": 7}),
     ("settings_sync_read_state_false", {"sync_read_state": False}),
+    ("settings_imap_idle_true", {"imap_idle_enabled": True}),
+    ("settings_imap_idle_false", {"imap_idle_enabled": False}),
     ("settings_digest_hour_23", {"digest_hour": 23}),
     ("settings_digest_hour_high", {"digest_hour": 99}),
     ("settings_digest_hour_negative", {"digest_hour": -2}),
@@ -547,7 +550,7 @@ def _record(client: TestClient, case_id: str, method: str, path: str, body, stub
 SETTINGS_KEYS = (
     "ai_enabled", "ai_base_url", "ai_model", "ai_send_body", "ai_scope",
     "ai_backfill_days", "clean_otp_days", "clean_server", "clean_bill_minor_days",
-    "sync_read_state", "digest_hour", "notify_important", "notify_otp", "body_keep_days",
+    "sync_read_state", "imap_idle_enabled", "digest_hour", "notify_important", "notify_otp", "body_keep_days",
     "bill_amount_threshold", "bill_routine_count", "bill_auto_renew", "bill_refund",
     "notify_tg_chat", "notify_bark_url_enc", "notify_bark_url", "notify_tg_token_enc",
     "notify_tg_token", "notify_onepush_enc", "ai_key_enc", "admin_hash",
@@ -665,7 +668,9 @@ def build_cases() -> list:
             mock.patch.object(sync.engine, "trigger_all", _trigger_all_stub), \
             mock.patch.object(sync, "forget_account", _forget_stub), \
             mock.patch.object(sync, "apply_server_action", _server_action_stub), \
-            mock.patch.object(sync, "push_alerts", _push_alerts_stub):
+            mock.patch.object(sync, "push_alerts", _push_alerts_stub), \
+            mock.patch.object(imap_idle.manager, "reconcile", lambda: None), \
+            mock.patch.object(imap_idle.manager, "stop_account", lambda *_a, **_kw: None):
         _seed_sync_status(seed)
         client = TestClient(mailhub_app.app, base_url="https://testserver")
         _login(client)

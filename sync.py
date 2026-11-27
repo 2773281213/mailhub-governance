@@ -667,6 +667,7 @@ class SyncEngine:
 
     def __init__(self):
         self._stop = threading.Event()
+        self._wake = threading.Event()
         self._workers = 0
         self._workers_lock = threading.Lock()
         self._gov_thread = None        # 当前治理线程：同一时间只允许一个
@@ -677,12 +678,20 @@ class SyncEngine:
 
     def stop(self):
         self._stop.set()
+        self._wake.set()
 
-    def trigger(self, acc_id: int):
-        # 手动触发同步立即清除连续失败退避，保证用户随时可重试
-        _record_sync_success(acc_id)
+    def trigger(self, acc_id: int, *, clear_backoff: bool = True) -> bool:
+        acc_id = int(acc_id)
+        if clear_backoff:
+            # 手动触发同步立即清除连续失败退避，保证用户随时可重试
+            _record_sync_success(acc_id)
+        elif _in_backoff(acc_id):
+            # 实验性 IDLE 等自动唤醒必须尊重连续失败退避期，不绕过退避
+            return False
         with _force_lock:
             _force_queue.add(acc_id)
+        self._wake.set()
+        return True
 
     def trigger_all(self):
         conn = get_conn()
@@ -691,6 +700,7 @@ class SyncEngine:
             for r in rows:
                 _record_sync_success(r["id"])
                 _force_queue.add(r["id"])
+        self._wake.set()
 
     def _drain_force_queue(self) -> list[int]:
         with _force_lock:
@@ -736,13 +746,15 @@ class SyncEngine:
         return True
 
     def _loop(self):
-        time.sleep(5)  # 等应用完全启动
+        if self._stop.wait(5):  # 等应用完全启动
+            return
         while not self._stop.is_set():
+            self._wake.clear()
             try:
                 self._tick()
             except Exception:
                 traceback.print_exc()
-            self._stop.wait(30)
+            self._wake.wait(30)
 
     def _tick(self):
         """单次心跳：排空手动队列 → 按 poll_interval 调度 → 异步治理 → 每日任务。"""

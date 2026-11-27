@@ -27,6 +27,7 @@ import billing
 import connectors
 import data_portability
 import governance
+import imap_idle
 import mail_client
 import message_ops
 import notify
@@ -107,7 +108,9 @@ async def lifespan(_app: FastAPI):
     governance.backfill_template_keys(get_conn())
     governance.retier_bills(get_conn(), only_missing=True)
     sync.engine.start()
+    await asyncio.to_thread(imap_idle.manager.start)
     yield
+    await asyncio.to_thread(imap_idle.manager.stop_all)
     sync.engine.stop()
 
 
@@ -564,6 +567,7 @@ async def create_account(body: AccountBody):
         conn.rollback()
         raise
     sync.engine.trigger(cur.lastrowid)
+    await asyncio.to_thread(imap_idle.manager.reconcile)
     return {"ok": True, "id": cur.lastrowid}
 
 
@@ -590,6 +594,7 @@ async def update_account(acc_id: int, body: AccountBody):
                      oauth_client_id='', oauth_scope='', oauth_reauth_required=0, last_error=''
                      WHERE id=?""", (encrypt(body.secret), acc_id))
     conn.commit()
+    await asyncio.to_thread(imap_idle.manager.reconcile)
     return {"ok": True}
 
 
@@ -614,8 +619,10 @@ async def delete_account(acc_id: int):
     email = await asyncio.to_thread(_delete_account_sync, acc_id)
     if email is None:
         raise HTTPException(status_code=404, detail="账户不存在")
-    # 同步引擎还挂着这个账户的状态、并发锁和排队中的手动同步，一起清掉
+    # 同步引擎与实验性 IDLE 唤醒器挂着的状态、锁和长连接一起清掉
     sync.forget_account(acc_id)
+    await asyncio.to_thread(imap_idle.manager.stop_account, acc_id)
+    await asyncio.to_thread(imap_idle.manager.reconcile)
     audit("delete_account", actor="user", tier="C", target_ids=[acc_id],
           reason=f"删除账户 {email}，本地邮件一并删除")
     return {"ok": True}
@@ -1967,6 +1974,7 @@ class SettingsBody(BaseModel):
     clean_server: bool | None = None
     clean_bill_minor_days: int | None = None
     sync_read_state: bool | None = None      # 已读状态双向同步，默认关闭
+    imap_idle_enabled: bool | None = None    # 实验性 IMAP IDLE 只读唤醒，默认关闭
     bill_amount_threshold: float | None = None
     bill_routine_count: int | None = None
     bill_auto_renew: str | None = None      # 重要 / 一般
@@ -2015,6 +2023,7 @@ async def get_settings():
         "clean_otp_days": settings_schema.get_int("clean_otp_days"),
         "clean_server": settings_schema.get_bool("clean_server"),
         "sync_read_state": sync.read_state_sync_enabled(),
+        "imap_idle_enabled": settings_schema.get_bool("imap_idle_enabled"),
         "clean_bill_minor_days": settings_schema.get_int("clean_bill_minor_days"),
         "bill_amount_threshold": float(get_setting("bill_amount_threshold", "")
                                        or billing.DEFAULTS["amount_threshold"]),
@@ -2206,6 +2215,8 @@ async def put_settings(body: SettingsBody, request: Request = None):
         # 重新定级要扫全部账单并逐条回写，放到工作线程；上面每条 set_setting 都已
         # commit，工作线程自己的连接能看到这些改动。
         await asyncio.to_thread(_retier_bills_sync)
+    if body.imap_idle_enabled is not None:
+        await asyncio.to_thread(imap_idle.manager.reconcile)
     if body.new_password is not None:
         if source == "bearer":
             return {"ok": True, **_token_payload(new_session)}

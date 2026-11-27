@@ -4583,6 +4583,50 @@
   {
    "args": {
     "body": {
+     "imap_idle_enabled": true
+    },
+    "method": "PUT",
+    "path": "/api/settings",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "ok": true
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "settings_imap_idle_true"
+  },
+  {
+   "args": {
+    "body": {
+     "imap_idle_enabled": false
+    },
+    "method": "PUT",
+    "path": "/api/settings",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "ok": true
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "settings_imap_idle_false"
+  },
+  {
+   "args": {
+    "body": {
      "digest_hour": 23
     },
     "method": "PUT",
@@ -5794,6 +5838,7 @@
      "clean_otp_days": "3",
      "clean_server": "1",
      "digest_hour": "6",
+     "imap_idle_enabled": "0",
      "notify_important": "1",
      "notify_otp": "0",
      "sync_read_state": "0"
@@ -6978,6 +7023,7 @@
      "clean_otp_days": "3",
      "clean_server": "1",
      "digest_hour": "6",
+     "imap_idle_enabled": "0",
      "notify_important": "1",
      "notify_otp": "0",
      "sync_read_state": "0"
@@ -9755,6 +9801,7 @@
      "clean_otp_days": "3",
      "clean_server": "1",
      "digest_hour": "6",
+     "imap_idle_enabled": "0",
      "notify_important": "1",
      "notify_otp": "0",
      "sync_read_state": "0"
@@ -11272,6 +11319,7 @@
      "clean_otp_days": "3",
      "clean_server": "1",
      "digest_hour": "6",
+     "imap_idle_enabled": "0",
      "notify_important": "1",
      "notify_otp": "0",
      "sync_read_state": "0"

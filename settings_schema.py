@@ -22,6 +22,7 @@ SETTINGS = {s.key: s for s in (
     Setting("clean_server", "bool", "0"),
     Setting("clean_bill_minor_days", "int", "0", lo=0),
     Setting("sync_read_state", "bool", "0"),
+    Setting("imap_idle_enabled", "bool", "0"),
     Setting("digest_hour", "int", "8", lo=0, hi=23),
     Setting("notify_tg_chat", "str", ""),
     Setting("notify_important", "bool", "1"),
@@ -84,7 +85,7 @@ def encode(key: str, value) -> str:
 # 由 settings_schema 表驱动写入的普通设置，顺序与 put_settings 里原来的出现顺序一致。
 PLAIN_KEYS = ("clean_otp_days", "clean_server", "sync_read_state", "digest_hour",
               "notify_tg_chat", "notify_important", "notify_otp", "body_keep_days",
-              "clean_bill_minor_days")
+              "clean_bill_minor_days", "imap_idle_enabled")
 
 # 写入侧的键列表必须与 SETTINGS 表完全一致：漏一个键就会静默不保存。
 assert set(PLAIN_KEYS) == set(SETTINGS), "PLAIN_KEYS 必须与 SETTINGS 的键一致"

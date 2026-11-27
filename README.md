@@ -79,6 +79,7 @@ providers.py       服务商注册表：域名、IMAP 主机、认证方式
 mail_client.py     IMAP 会话、网易 ID、邮件解析
 oauth_auth.py      OAuth、设备码、可用认证方式和账户探测
 sync.py            多账户同步与凭据解析
+imap_idle.py       实验性、默认关闭的只读 IMAP IDLE 唤醒器
 governance.py      三省六部治理编排和审计
 rules.py           本地分类规则（验证码提取、群发信号、置信度）
 policy.py          外部动作安全策略
@@ -104,6 +105,8 @@ cp .env.example .env
 `MAILHUB_PUBLIC_URL` 默认是 `http://127.0.0.1:8018`，只适合本机使用；对外部署时必须改成你自己的 HTTPS 域名，否则 OAuth 回调无法完成。AI 接口没有默认地址，启用 AI 前请在设置页填写 OpenAI 兼容接口地址（例如本地 Ollama）。
 
 `MAILHUB_TZ` 决定「今天」、近 14 天统计和晨报使用的时区，默认 `Asia/Shanghai`；填了无效的时区名会在启动时打印一行警告并回退到 `Asia/Shanghai`。
+
+设置页「自动清理与同步」还提供 **IMAP IDLE 实时唤醒**（也可通过环境变量 `MAILHUB_IMAP_IDLE=1` 临时覆盖）：该功能标注为**实验性、默认关闭、未经真实服务器长时间验证**。关闭时不会启动任何线程或建立连接；开启后仅使用只读 `EXAMINE INBOX` + `IDLE` 监听新邮件通知并防抖触发常规同步，每账户最多 1 条连接、全局上限 6 条，且严格遵守同步连续失败退避。
 
 ## 本地运行
 
