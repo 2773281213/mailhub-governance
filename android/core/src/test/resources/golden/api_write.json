@@ -1483,7 +1483,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 5,
+     "audit_id": 6,
      "blocked": [],
      "count": 2,
      "errors": [],
@@ -1513,7 +1513,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 6,
+     "audit_id": 7,
      "blocked": [],
      "count": 1,
      "errors": [],
@@ -1543,7 +1543,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 7,
+     "audit_id": 8,
      "blocked": [],
      "count": 1,
      "errors": [],
@@ -1573,7 +1573,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 8,
+     "audit_id": 9,
      "blocked": [],
      "count": 1,
      "errors": [],
@@ -1603,7 +1603,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 9,
+     "audit_id": 10,
      "blocked": [],
      "count": 1,
      "errors": [],
@@ -1686,7 +1686,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 12,
+     "audit_id": 13,
      "blocked": [
       {
        "id": 3,
@@ -1724,7 +1724,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 13,
+     "audit_id": 14,
      "blocked": [],
      "count": 1,
      "errors": [],
@@ -1785,7 +1785,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 15,
+     "audit_id": 16,
      "blocked": [],
      "count": 1,
      "errors": [],
@@ -1982,7 +1982,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 16,
+     "audit_id": 17,
      "blocked": [],
      "count": 1,
      "errors": [],
@@ -2025,7 +2025,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 17,
+     "audit_id": 18,
      "blocked": [],
      "count": 1,
      "errors": [
@@ -2069,7 +2069,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 18,
+     "audit_id": 19,
      "blocked": [],
      "count": 0,
      "errors": [
@@ -2115,7 +2115,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 19,
+     "audit_id": 20,
      "blocked": [],
      "count": 1,
      "errors": [
@@ -2582,10 +2582,34 @@
       "undone": 1
      },
      {
-      "action": "read",
+      "action": "change_category",
       "actor": "user",
       "allowed": 1,
       "id": 5,
+      "reason": "用户手动修正分类：「通知」→「订阅」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792467000.0,
+      "undo_payload": {
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "通知",
+       "governance_reason": "旧版规则分类",
+       "governance_source": "rule",
+       "id": 2,
+       "importance": 1
+      },
+      "undone": 0
+     },
+     {
+      "action": "read",
+      "actor": "user",
+      "allowed": 1,
+      "id": 6,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 2,
@@ -2607,7 +2631,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 6,
+      "id": 7,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -2627,7 +2651,7 @@
       "action": "unread",
       "actor": "user",
       "allowed": 1,
-      "id": 7,
+      "id": 8,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -2647,7 +2671,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 8,
+      "id": 9,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -2667,7 +2691,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 9,
+      "id": 10,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -2687,7 +2711,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 10,
+      "id": 11,
       "reason": "无可执行目标",
       "reversible": 0,
       "target_count": 1,
@@ -2703,7 +2727,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 11,
+      "id": 12,
       "reason": "分类「账单」属于受保护类别（交易/安全/重要），禁止自动删除",
       "reversible": 0,
       "target_count": 1,
@@ -2719,7 +2743,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 12,
+      "id": 13,
       "reason": "用户批量操作，1 封被策略拦截",
       "reversible": 1,
       "target_count": 1,
@@ -2739,7 +2763,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 13,
+      "id": 14,
       "reason": "用户对受保护邮件单封二次确认",
       "reversible": 1,
       "target_count": 1,
@@ -2759,7 +2783,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 14,
+      "id": 15,
       "reason": "邮件含附件，可能是发票或合同，禁止自动删除",
       "reversible": 0,
       "target_count": 2,
@@ -2776,7 +2800,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 15,
+      "id": 16,
       "reason": "用户对受保护邮件单封二次确认",
       "reversible": 1,
       "target_count": 1,
@@ -2796,7 +2820,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 16,
+      "id": 17,
       "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -2812,7 +2836,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 17,
+      "id": 18,
       "reason": "用户批量操作；1 个账户执行失败；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -2828,7 +2852,7 @@
       "action": "purge",
       "actor": "user",
       "allowed": 0,
-      "id": 18,
+      "id": 19,
       "reason": "用户批量操作；1 个账户执行失败",
       "reversible": 0,
       "target_count": 0,
@@ -2842,7 +2866,7 @@
       "action": "purge",
       "actor": "user",
       "allowed": 1,
-      "id": 19,
+      "id": 20,
       "reason": "用户批量操作；1 个账户执行失败",
       "reversible": 0,
       "target_count": 1,
@@ -2858,7 +2882,7 @@
       "action": "restore",
       "actor": "user",
       "allowed": 1,
-      "id": 20,
+      "id": 21,
       "reason": "从回收站恢复",
       "reversible": 0,
       "target_count": 2,
@@ -2875,7 +2899,7 @@
       "action": "restore",
       "actor": "user",
       "allowed": 1,
-      "id": 21,
+      "id": 22,
       "reason": "从回收站恢复",
       "reversible": 0,
       "target_count": 1,
@@ -2891,7 +2915,7 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 22,
+      "id": 23,
       "reason": "撤销审计 #2（read），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
@@ -2907,7 +2931,7 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 23,
+      "id": 24,
       "reason": "撤销审计 #1（soft_delete），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
@@ -2923,81 +2947,202 @@
     "messages": [
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "通知",
+      "confidence": 0.0,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 1,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 11,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "订阅",
+      "confidence": 0.88,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 2,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "medium",
+      "risk_reasons": "发件域名可疑",
+      "template_key": "corp.example|订阅周刊第 # 期",
       "uid": 12,
       "unread": 0
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "重要",
+      "bill_tier_locked": 0,
       "category": "账单",
+      "confidence": 0.0,
       "deleted_ts": 1792468800.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 3,
+      "importance": 3,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 13,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "其他",
+      "confidence": 0.0,
       "deleted_ts": 1792468800.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 4,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 14,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {
+       "acquired": "physical",
+       "action": false,
+       "amount": 28.5,
+       "channel": "real",
+       "cny": 28.5,
+       "currency": "CNY",
+       "direction": "out",
+       "initiator": "self"
+      },
       "bill_tier": "一般",
+      "bill_tier_locked": 1,
       "category": "账单",
+      "confidence": 0.0,
       "deleted_ts": 1792468800.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 5,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 15,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "验证码",
+      "confidence": 0.0,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "",
       "id": 6,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 16,
       "unread": 0
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "订阅",
+      "confidence": 0.0,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 7,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 17,
       "unread": 0
      },
      {
       "account_id": 3,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "通知",
+      "confidence": 0.0,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 9,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 19,
       "unread": 0
      }
@@ -3056,7 +3201,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 24,
+     "audit_id": 25,
      "blocked": [],
      "count": 1,
      "errors": [],
@@ -3091,7 +3236,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 25,
+     "audit_id": 26,
      "blocked": [],
      "count": 1,
      "errors": [],
@@ -3132,7 +3277,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 26,
+     "audit_id": 27,
      "blocked": [],
      "count": 1,
      "errors": [],
@@ -3371,10 +3516,34 @@
       "undone": 1
      },
      {
-      "action": "read",
+      "action": "change_category",
       "actor": "user",
       "allowed": 1,
       "id": 5,
+      "reason": "用户手动修正分类：「通知」→「订阅」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792467000.0,
+      "undo_payload": {
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "通知",
+       "governance_reason": "旧版规则分类",
+       "governance_source": "rule",
+       "id": 2,
+       "importance": 1
+      },
+      "undone": 0
+     },
+     {
+      "action": "read",
+      "actor": "user",
+      "allowed": 1,
+      "id": 6,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 2,
@@ -3396,7 +3565,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 6,
+      "id": 7,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -3416,7 +3585,7 @@
       "action": "unread",
       "actor": "user",
       "allowed": 1,
-      "id": 7,
+      "id": 8,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -3436,7 +3605,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 8,
+      "id": 9,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -3456,7 +3625,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 9,
+      "id": 10,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -3476,7 +3645,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 10,
+      "id": 11,
       "reason": "无可执行目标",
       "reversible": 0,
       "target_count": 1,
@@ -3492,7 +3661,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 11,
+      "id": 12,
       "reason": "分类「账单」属于受保护类别（交易/安全/重要），禁止自动删除",
       "reversible": 0,
       "target_count": 1,
@@ -3508,7 +3677,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 12,
+      "id": 13,
       "reason": "用户批量操作，1 封被策略拦截",
       "reversible": 1,
       "target_count": 1,
@@ -3528,7 +3697,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 13,
+      "id": 14,
       "reason": "用户对受保护邮件单封二次确认",
       "reversible": 1,
       "target_count": 1,
@@ -3548,7 +3717,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 14,
+      "id": 15,
       "reason": "邮件含附件，可能是发票或合同，禁止自动删除",
       "reversible": 0,
       "target_count": 2,
@@ -3565,7 +3734,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 15,
+      "id": 16,
       "reason": "用户对受保护邮件单封二次确认",
       "reversible": 1,
       "target_count": 1,
@@ -3585,7 +3754,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 16,
+      "id": 17,
       "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -3601,7 +3770,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 17,
+      "id": 18,
       "reason": "用户批量操作；1 个账户执行失败；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -3617,7 +3786,7 @@
       "action": "purge",
       "actor": "user",
       "allowed": 0,
-      "id": 18,
+      "id": 19,
       "reason": "用户批量操作；1 个账户执行失败",
       "reversible": 0,
       "target_count": 0,
@@ -3631,7 +3800,7 @@
       "action": "purge",
       "actor": "user",
       "allowed": 1,
-      "id": 19,
+      "id": 20,
       "reason": "用户批量操作；1 个账户执行失败",
       "reversible": 0,
       "target_count": 1,
@@ -3647,7 +3816,7 @@
       "action": "restore",
       "actor": "user",
       "allowed": 1,
-      "id": 20,
+      "id": 21,
       "reason": "从回收站恢复",
       "reversible": 0,
       "target_count": 2,
@@ -3664,7 +3833,7 @@
       "action": "restore",
       "actor": "user",
       "allowed": 1,
-      "id": 21,
+      "id": 22,
       "reason": "从回收站恢复",
       "reversible": 0,
       "target_count": 1,
@@ -3680,7 +3849,7 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 22,
+      "id": 23,
       "reason": "撤销审计 #2（read），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
@@ -3696,7 +3865,7 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 23,
+      "id": 24,
       "reason": "撤销审计 #1（soft_delete），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
@@ -3712,7 +3881,7 @@
       "action": "unread",
       "actor": "user",
       "allowed": 1,
-      "id": 24,
+      "id": 25,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -3732,7 +3901,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 25,
+      "id": 26,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -3752,7 +3921,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 26,
+      "id": 27,
       "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -3768,81 +3937,202 @@
     "messages": [
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "通知",
+      "confidence": 0.0,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 1,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 11,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "订阅",
+      "confidence": 0.88,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 2,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "medium",
+      "risk_reasons": "发件域名可疑",
+      "template_key": "corp.example|订阅周刊第 # 期",
       "uid": 12,
       "unread": 0
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "重要",
+      "bill_tier_locked": 0,
       "category": "账单",
+      "confidence": 0.0,
       "deleted_ts": 1792468800.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 3,
+      "importance": 3,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 13,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "其他",
+      "confidence": 0.0,
       "deleted_ts": 1792468800.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 4,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 14,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {
+       "acquired": "physical",
+       "action": false,
+       "amount": 28.5,
+       "channel": "real",
+       "cny": 28.5,
+       "currency": "CNY",
+       "direction": "out",
+       "initiator": "self"
+      },
       "bill_tier": "一般",
+      "bill_tier_locked": 1,
       "category": "账单",
+      "confidence": 0.0,
       "deleted_ts": 1792468800.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 5,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 15,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "验证码",
+      "confidence": 0.0,
       "deleted_ts": 0.0,
       "flag_push": 1,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "",
       "id": 6,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 16,
       "unread": 0
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "订阅",
+      "confidence": 0.0,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 7,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 17,
       "unread": 0
      },
      {
       "account_id": 3,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "通知",
+      "confidence": 0.0,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 9,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 19,
       "unread": 0
      }
@@ -4768,10 +5058,34 @@
       "undone": 1
      },
      {
-      "action": "read",
+      "action": "change_category",
       "actor": "user",
       "allowed": 1,
       "id": 5,
+      "reason": "用户手动修正分类：「通知」→「订阅」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792467000.0,
+      "undo_payload": {
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "通知",
+       "governance_reason": "旧版规则分类",
+       "governance_source": "rule",
+       "id": 2,
+       "importance": 1
+      },
+      "undone": 0
+     },
+     {
+      "action": "read",
+      "actor": "user",
+      "allowed": 1,
+      "id": 6,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 2,
@@ -4793,7 +5107,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 6,
+      "id": 7,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -4813,7 +5127,7 @@
       "action": "unread",
       "actor": "user",
       "allowed": 1,
-      "id": 7,
+      "id": 8,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -4833,7 +5147,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 8,
+      "id": 9,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -4853,7 +5167,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 9,
+      "id": 10,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -4873,7 +5187,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 10,
+      "id": 11,
       "reason": "无可执行目标",
       "reversible": 0,
       "target_count": 1,
@@ -4889,7 +5203,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 11,
+      "id": 12,
       "reason": "分类「账单」属于受保护类别（交易/安全/重要），禁止自动删除",
       "reversible": 0,
       "target_count": 1,
@@ -4905,7 +5219,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 12,
+      "id": 13,
       "reason": "用户批量操作，1 封被策略拦截",
       "reversible": 1,
       "target_count": 1,
@@ -4925,7 +5239,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 13,
+      "id": 14,
       "reason": "用户对受保护邮件单封二次确认",
       "reversible": 1,
       "target_count": 1,
@@ -4945,7 +5259,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 14,
+      "id": 15,
       "reason": "邮件含附件，可能是发票或合同，禁止自动删除",
       "reversible": 0,
       "target_count": 2,
@@ -4962,7 +5276,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 15,
+      "id": 16,
       "reason": "用户对受保护邮件单封二次确认",
       "reversible": 1,
       "target_count": 1,
@@ -4982,7 +5296,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 16,
+      "id": 17,
       "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -4998,7 +5312,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 17,
+      "id": 18,
       "reason": "用户批量操作；1 个账户执行失败；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -5014,7 +5328,7 @@
       "action": "purge",
       "actor": "user",
       "allowed": 0,
-      "id": 18,
+      "id": 19,
       "reason": "用户批量操作；1 个账户执行失败",
       "reversible": 0,
       "target_count": 0,
@@ -5028,7 +5342,7 @@
       "action": "purge",
       "actor": "user",
       "allowed": 1,
-      "id": 19,
+      "id": 20,
       "reason": "用户批量操作；1 个账户执行失败",
       "reversible": 0,
       "target_count": 1,
@@ -5044,7 +5358,7 @@
       "action": "restore",
       "actor": "user",
       "allowed": 1,
-      "id": 20,
+      "id": 21,
       "reason": "从回收站恢复",
       "reversible": 0,
       "target_count": 2,
@@ -5061,7 +5375,7 @@
       "action": "restore",
       "actor": "user",
       "allowed": 1,
-      "id": 21,
+      "id": 22,
       "reason": "从回收站恢复",
       "reversible": 0,
       "target_count": 1,
@@ -5077,7 +5391,7 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 22,
+      "id": 23,
       "reason": "撤销审计 #2（read），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
@@ -5093,7 +5407,7 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 23,
+      "id": 24,
       "reason": "撤销审计 #1（soft_delete），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
@@ -5109,7 +5423,7 @@
       "action": "unread",
       "actor": "user",
       "allowed": 1,
-      "id": 24,
+      "id": 25,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -5129,7 +5443,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 25,
+      "id": 26,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -5149,7 +5463,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 26,
+      "id": 27,
       "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -5165,81 +5479,202 @@
     "messages": [
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "通知",
+      "confidence": 0.0,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 1,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 11,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "订阅",
+      "confidence": 0.88,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 2,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "medium",
+      "risk_reasons": "发件域名可疑",
+      "template_key": "corp.example|订阅周刊第 # 期",
       "uid": 12,
       "unread": 0
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "重要",
+      "bill_tier_locked": 0,
       "category": "账单",
+      "confidence": 0.0,
       "deleted_ts": 1792468800.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 3,
+      "importance": 3,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 13,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "其他",
+      "confidence": 0.0,
       "deleted_ts": 1792468800.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 4,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 14,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {
+       "acquired": "physical",
+       "action": false,
+       "amount": 28.5,
+       "channel": "real",
+       "cny": 28.5,
+       "currency": "CNY",
+       "direction": "out",
+       "initiator": "self"
+      },
       "bill_tier": "一般",
+      "bill_tier_locked": 1,
       "category": "账单",
+      "confidence": 0.0,
       "deleted_ts": 1792468800.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 5,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 15,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "验证码",
+      "confidence": 0.0,
       "deleted_ts": 0.0,
       "flag_push": 1,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "",
       "id": 6,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 16,
       "unread": 0
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "订阅",
+      "confidence": 0.0,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 7,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 17,
       "unread": 0
      },
      {
       "account_id": 3,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "通知",
+      "confidence": 0.0,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 9,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 19,
       "unread": 0
      }
@@ -5398,7 +5833,8 @@
      "last_run": {
       "ai_count": 0,
       "category_counts": {
-       "订阅": 2,
+       "可疑": 1,
+       "订阅": 1,
        "通知": 2,
        "验证码": 1
       },
@@ -5409,17 +5845,17 @@
       "id": 3,
       "ministry_counts": {
        "兵部": 0,
-       "刑部": 0,
+       "刑部": 1,
        "吏部": 0,
        "工部": 1,
        "户部": 0,
-       "礼部": 4
+       "礼部": 3
       },
       "processed_count": 5,
       "selected_count": 5,
       "started_ts": 1792468800.0,
       "status": "completed",
-      "suspicious_count": 0,
+      "suspicious_count": 1,
       "trigger": "user-resort",
       "version": "mailhub-three-six-v2"
      },
@@ -5738,10 +6174,34 @@
       "undone": 1
      },
      {
-      "action": "read",
+      "action": "change_category",
       "actor": "user",
       "allowed": 1,
       "id": 5,
+      "reason": "用户手动修正分类：「通知」→「订阅」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792467000.0,
+      "undo_payload": {
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "通知",
+       "governance_reason": "旧版规则分类",
+       "governance_source": "rule",
+       "id": 2,
+       "importance": 1
+      },
+      "undone": 0
+     },
+     {
+      "action": "read",
+      "actor": "user",
+      "allowed": 1,
+      "id": 6,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 2,
@@ -5763,7 +6223,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 6,
+      "id": 7,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -5783,7 +6243,7 @@
       "action": "unread",
       "actor": "user",
       "allowed": 1,
-      "id": 7,
+      "id": 8,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -5803,7 +6263,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 8,
+      "id": 9,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -5823,7 +6283,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 9,
+      "id": 10,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -5843,7 +6303,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 10,
+      "id": 11,
       "reason": "无可执行目标",
       "reversible": 0,
       "target_count": 1,
@@ -5859,7 +6319,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 11,
+      "id": 12,
       "reason": "分类「账单」属于受保护类别（交易/安全/重要），禁止自动删除",
       "reversible": 0,
       "target_count": 1,
@@ -5875,7 +6335,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 12,
+      "id": 13,
       "reason": "用户批量操作，1 封被策略拦截",
       "reversible": 1,
       "target_count": 1,
@@ -5895,7 +6355,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 13,
+      "id": 14,
       "reason": "用户对受保护邮件单封二次确认",
       "reversible": 1,
       "target_count": 1,
@@ -5915,7 +6375,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 14,
+      "id": 15,
       "reason": "邮件含附件，可能是发票或合同，禁止自动删除",
       "reversible": 0,
       "target_count": 2,
@@ -5932,7 +6392,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 15,
+      "id": 16,
       "reason": "用户对受保护邮件单封二次确认",
       "reversible": 1,
       "target_count": 1,
@@ -5952,7 +6412,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 16,
+      "id": 17,
       "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -5968,7 +6428,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 17,
+      "id": 18,
       "reason": "用户批量操作；1 个账户执行失败；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -5984,7 +6444,7 @@
       "action": "purge",
       "actor": "user",
       "allowed": 0,
-      "id": 18,
+      "id": 19,
       "reason": "用户批量操作；1 个账户执行失败",
       "reversible": 0,
       "target_count": 0,
@@ -5998,7 +6458,7 @@
       "action": "purge",
       "actor": "user",
       "allowed": 1,
-      "id": 19,
+      "id": 20,
       "reason": "用户批量操作；1 个账户执行失败",
       "reversible": 0,
       "target_count": 1,
@@ -6014,7 +6474,7 @@
       "action": "restore",
       "actor": "user",
       "allowed": 1,
-      "id": 20,
+      "id": 21,
       "reason": "从回收站恢复",
       "reversible": 0,
       "target_count": 2,
@@ -6031,7 +6491,7 @@
       "action": "restore",
       "actor": "user",
       "allowed": 1,
-      "id": 21,
+      "id": 22,
       "reason": "从回收站恢复",
       "reversible": 0,
       "target_count": 1,
@@ -6047,7 +6507,7 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 22,
+      "id": 23,
       "reason": "撤销审计 #2（read），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
@@ -6063,7 +6523,7 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 23,
+      "id": 24,
       "reason": "撤销审计 #1（soft_delete），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
@@ -6079,7 +6539,7 @@
       "action": "unread",
       "actor": "user",
       "allowed": 1,
-      "id": 24,
+      "id": 25,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -6099,7 +6559,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 25,
+      "id": 26,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -6119,7 +6579,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 26,
+      "id": 27,
       "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -6135,7 +6595,7 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 27,
+      "id": 28,
       "reason": "三省六部自动分拣完成：1 封，自动回退 0 封，可疑 0 封",
       "reversible": 0,
       "target_count": 1,
@@ -6151,7 +6611,7 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 28,
+      "id": 29,
       "reason": "三省六部自动分拣完成：0 封，自动回退 0 封，可疑 0 封",
       "reversible": 0,
       "target_count": 0,
@@ -6165,8 +6625,8 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 29,
-      "reason": "三省六部自动分拣完成：5 封，自动回退 0 封，可疑 0 封",
+      "id": 30,
+      "reason": "三省六部自动分拣完成：5 封，自动回退 0 封，可疑 1 封",
       "reversible": 0,
       "target_count": 5,
       "target_ids": [
@@ -6185,81 +6645,202 @@
     "messages": [
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "通知",
+      "confidence": 0.9,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则确定为「通知」",
+      "governance_source": "rules",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 1,
+      "importance": 1,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 11,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
-      "category": "订阅",
+      "bill_tier_locked": 0,
+      "category": "可疑",
+      "confidence": 1.0,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "刑部",
+      "governance_reason": "刑部依据静态扫描 medium 风险自动标记可疑",
+      "governance_source": "security",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 2,
+      "importance": 4,
+      "needs_review": 0,
+      "risk_level": "medium",
+      "risk_reasons": "发件域名可疑",
+      "template_key": "corp.example|订阅周刊第 # 期",
       "uid": 12,
       "unread": 0
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "重要",
+      "bill_tier_locked": 0,
       "category": "账单",
+      "confidence": 0.0,
       "deleted_ts": 1792468800.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 3,
+      "importance": 3,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 13,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "其他",
+      "confidence": 0.0,
       "deleted_ts": 1792468800.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 4,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 14,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {
+       "acquired": "physical",
+       "action": false,
+       "amount": 28.5,
+       "channel": "real",
+       "cny": 28.5,
+       "currency": "CNY",
+       "direction": "out",
+       "initiator": "self"
+      },
       "bill_tier": "一般",
+      "bill_tier_locked": 1,
       "category": "账单",
+      "confidence": 0.0,
       "deleted_ts": 1792468800.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 5,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 15,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "验证码",
+      "confidence": 0.9,
       "deleted_ts": 0.0,
       "flag_push": 1,
+      "governance_action": "label_only",
+      "governance_ministry": "工部",
+      "governance_reason": "本地规则确定为「验证码」",
+      "governance_source": "rules",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 6,
+      "importance": 2,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 16,
       "unread": 0
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "订阅",
+      "confidence": 0.9,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则确定为「订阅」",
+      "governance_source": "rules",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 7,
+      "importance": 1,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 17,
       "unread": 0
      },
      {
       "account_id": 3,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "通知",
+      "confidence": 0.9,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则确定为「通知」",
+      "governance_source": "rules",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 9,
+      "importance": 1,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 19,
       "unread": 0
      }
@@ -6284,6 +6865,1791 @@
    },
    "fn": "db_state",
    "id": "db_state_final"
+  },
+  {
+   "args": {
+    "body": null,
+    "method": "POST",
+    "path": "/api/audit/5/undo",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "ok": true,
+     "restored": 1
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "undo_legacy_change_category"
+  },
+  {
+   "args": {
+    "body": {
+     "category": "未知分类"
+    },
+    "method": "POST",
+    "path": "/api/messages/2/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": "非法分类"
+    },
+    "status": 400
+   },
+   "fn": "request",
+   "id": "category_invalid"
+  },
+  {
+   "args": {
+    "body": {
+     "category": "重要",
+     "create_rule": "subject"
+    },
+    "method": "POST",
+    "path": "/api/messages/2/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": "create_rule 必须是 sender 或 domain"
+    },
+    "status": 400
+   },
+   "fn": "request",
+   "id": "category_bad_create_rule"
+  },
+  {
+   "args": {
+    "body": {
+     "category": "重要"
+    },
+    "method": "POST",
+    "path": "/api/messages/999/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": "邮件不存在"
+    },
+    "status": 404
+   },
+   "fn": "request",
+   "id": "category_missing_message"
+  },
+  {
+   "args": {
+    "body": {
+     "category": "重要"
+    },
+    "method": "POST",
+    "path": "/api/messages/3/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": "邮件不存在"
+    },
+    "status": 404
+   },
+   "fn": "request",
+   "id": "category_deleted_message"
+  },
+  {
+   "args": {
+    "body": {},
+    "method": "POST",
+    "path": "/api/messages/2/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": [
+      {
+       "input": {},
+       "loc": [
+        "body",
+        "category"
+       ],
+       "msg": "Field required",
+       "type": "missing"
+      }
+     ]
+    },
+    "status": 422
+   },
+   "fn": "request",
+   "id": "category_missing_field"
+  },
+  {
+   "args": {
+    "body": {
+     "category": "重要"
+    },
+    "method": "POST",
+    "path": "/api/messages/abc/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": [
+      {
+       "input": "abc",
+       "loc": [
+        "path",
+        "msg_id"
+       ],
+       "msg": "Input should be a valid integer, unable to parse string as an integer",
+       "type": "int_parsing"
+      }
+     ]
+    },
+    "status": 422
+   },
+   "fn": "request",
+   "id": "category_bad_path_id"
+  },
+  {
+   "args": {
+    "body": {
+     "category": "可疑",
+     "clear_risk": true
+    },
+    "method": "POST",
+    "path": "/api/messages/2/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "audit_id": 32,
+     "bill_tier": "",
+     "category": "可疑",
+     "display_category": "可疑",
+     "id": 2,
+     "ok": true,
+     "risk_level": "medium",
+     "rule_id": 0
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "category_suspicious_keeps_risk"
+  },
+  {
+   "args": {
+    "body": {
+     "category": "安全",
+     "clear_risk": false
+    },
+    "method": "POST",
+    "path": "/api/messages/2/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "audit_id": 33,
+     "bill_tier": "",
+     "category": "安全",
+     "display_category": "安全",
+     "id": 2,
+     "ok": true,
+     "risk_level": "medium",
+     "rule_id": 0
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "category_keep_risk"
+  },
+  {
+   "args": {
+    "body": {
+     "category": "重要",
+     "clear_risk": true
+    },
+    "method": "POST",
+    "path": "/api/messages/2/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "audit_id": 34,
+     "bill_tier": "",
+     "category": "重要",
+     "display_category": "重要",
+     "id": 2,
+     "ok": true,
+     "risk_level": "none",
+     "rule_id": 0
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "category_clear_risk"
+  },
+  {
+   "args": {
+    "body": null,
+    "method": "POST",
+    "path": "/api/audit/34/undo",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "ok": true,
+     "restored": 1
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "undo_category_clear_risk"
+  },
+  {
+   "args": {
+    "body": {
+     "category": "重要",
+     "clear_risk": true
+    },
+    "method": "POST",
+    "path": "/api/messages/2/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "audit_id": 36,
+     "bill_tier": "",
+     "category": "重要",
+     "display_category": "重要",
+     "id": 2,
+     "ok": true,
+     "risk_level": "none",
+     "rule_id": 0
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "category_clear_risk_final"
+  },
+  {
+   "args": {
+    "body": {
+     "ids": [
+      5
+     ]
+    },
+    "method": "POST",
+    "path": "/api/trash/restore",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "count": 1,
+     "ok": true
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "restore_bill_for_category"
+  },
+  {
+   "args": {
+    "body": {
+     "category": "通知"
+    },
+    "method": "POST",
+    "path": "/api/messages/5/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "audit_id": 38,
+     "bill_tier": "",
+     "category": "通知",
+     "display_category": "通知",
+     "id": 5,
+     "ok": true,
+     "risk_level": "none",
+     "rule_id": 0
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "category_leave_bill_clears_lock"
+  },
+  {
+   "args": {
+    "body": null,
+    "method": "POST",
+    "path": "/api/audit/38/undo",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "ok": true,
+     "restored": 1
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "undo_leave_bill_restores_lock"
+  },
+  {
+   "args": {
+    "body": {
+     "category": "订阅"
+    },
+    "method": "POST",
+    "path": "/api/messages/5/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "audit_id": 40,
+     "bill_tier": "",
+     "category": "订阅",
+     "display_category": "订阅",
+     "id": 5,
+     "ok": true,
+     "risk_level": "none",
+     "rule_id": 0
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "category_leave_bill_final"
+  },
+  {
+   "args": {
+    "body": {
+     "category": "账单"
+    },
+    "method": "POST",
+    "path": "/api/messages/6/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "audit_id": 41,
+     "bill_tier": "重要",
+     "category": "账单",
+     "display_category": "重要账单",
+     "id": 6,
+     "ok": true,
+     "risk_level": "none",
+     "rule_id": 0
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "category_enter_bill"
+  },
+  {
+   "args": {
+    "body": null,
+    "method": "POST",
+    "path": "/api/audit/41/undo",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "ok": true,
+     "restored": 1
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "undo_enter_bill"
+  },
+  {
+   "args": {
+    "body": {
+     "category": "账单"
+    },
+    "method": "POST",
+    "path": "/api/messages/9/category",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "audit_id": 43,
+     "bill_tier": "重要",
+     "category": "账单",
+     "display_category": "重要账单",
+     "id": 9,
+     "ok": true,
+     "risk_level": "none",
+     "rule_id": 0
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "category_enter_bill_final"
+  },
+  {
+   "args": {},
+   "expected": {
+    "accounts": [
+     {
+      "auth_type": "password",
+      "color": "#38bdf8",
+      "created_ts": 1792000000.0,
+      "email": "work@corp.example",
+      "enabled": 1,
+      "id": 1,
+      "imap_host": "imap.exmail.qq.com",
+      "imap_port": 993,
+      "last_error": "",
+      "last_uid": 116,
+      "name": "工作邮箱",
+      "oauth_expires": 0.0,
+      "poll_interval": 300,
+      "provider": "exmail",
+      "secret_set": true,
+      "uidvalidity": 1701
+     },
+     {
+      "auth_type": "oauth",
+      "color": "#38bdf8",
+      "created_ts": 1792000000.0,
+      "email": "oauth@example.com",
+      "enabled": 1,
+      "id": 2,
+      "imap_host": "imap.gmail.com",
+      "imap_port": 993,
+      "last_error": "",
+      "last_uid": 0,
+      "name": "OAuth 账户（改名）",
+      "oauth_expires": 1792470600.0,
+      "poll_interval": 300,
+      "provider": "gmail",
+      "secret_set": false,
+      "uidvalidity": 0
+     },
+     {
+      "auth_type": "password",
+      "color": "#64748b",
+      "created_ts": 1792000000.0,
+      "email": "off@example.com",
+      "enabled": 0,
+      "id": 3,
+      "imap_host": "imap.off.example",
+      "imap_port": 993,
+      "last_error": "",
+      "last_uid": 0,
+      "name": "停用邮箱",
+      "oauth_expires": 0.0,
+      "poll_interval": 900,
+      "provider": "custom",
+      "secret_set": true,
+      "uidvalidity": 0
+     },
+     {
+      "auth_type": "password",
+      "color": "#22c55e",
+      "created_ts": 1792468800.0,
+      "email": "new@example.com",
+      "enabled": 1,
+      "id": 4,
+      "imap_host": "imap.new.example",
+      "imap_port": 993,
+      "last_error": "",
+      "last_uid": 0,
+      "name": "新账户",
+      "oauth_expires": 0.0,
+      "poll_interval": 120,
+      "provider": "custom",
+      "secret_set": true,
+      "uidvalidity": 0
+     },
+     {
+      "auth_type": "password",
+      "color": "#38bdf8",
+      "created_ts": 1792468800.0,
+      "email": "auto@qq.com",
+      "enabled": 1,
+      "id": 5,
+      "imap_host": "imap.qq.com",
+      "imap_port": 993,
+      "last_error": "",
+      "last_uid": 0,
+      "name": "auto@qq.com",
+      "oauth_expires": 0.0,
+      "poll_interval": 300,
+      "provider": "qq",
+      "secret_set": true,
+      "uidvalidity": 0
+     },
+     {
+      "auth_type": "password",
+      "color": "#38bdf8",
+      "created_ts": 1792468800.0,
+      "email": "low@163.com",
+      "enabled": 1,
+      "id": 6,
+      "imap_host": "imap.163.com",
+      "imap_port": 993,
+      "last_error": "",
+      "last_uid": 0,
+      "name": "low@163.com",
+      "oauth_expires": 0.0,
+      "poll_interval": 60,
+      "provider": "163",
+      "secret_set": true,
+      "uidvalidity": 0
+     },
+     {
+      "auth_type": "password",
+      "color": "#38bdf8",
+      "created_ts": 1792468800.0,
+      "email": "high@163.com",
+      "enabled": 1,
+      "id": 7,
+      "imap_host": "imap.163.com",
+      "imap_port": 993,
+      "last_error": "",
+      "last_uid": 0,
+      "name": "high@163.com",
+      "oauth_expires": 0.0,
+      "poll_interval": 86400,
+      "provider": "163",
+      "secret_set": true,
+      "uidvalidity": 0
+     },
+     {
+      "auth_type": "password",
+      "color": "#38bdf8",
+      "created_ts": 1792468800.0,
+      "email": "color@163.com",
+      "enabled": 1,
+      "id": 8,
+      "imap_host": "imap.163.com",
+      "imap_port": 993,
+      "last_error": "",
+      "last_uid": 0,
+      "name": "color@163.com",
+      "oauth_expires": 0.0,
+      "poll_interval": 300,
+      "provider": "163",
+      "secret_set": true,
+      "uidvalidity": 0
+     }
+    ],
+    "audit": [
+     {
+      "action": "soft_delete",
+      "actor": "user",
+      "allowed": 1,
+      "id": 1,
+      "reason": "用户批量操作",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "B",
+      "ts": 1792458000.0,
+      "undo_payload": {
+       "ids": [
+        2
+       ]
+      },
+      "undone": 1
+     },
+     {
+      "action": "read",
+      "actor": "user",
+      "allowed": 1,
+      "id": 2,
+      "reason": "用户批量操作",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       1
+      ],
+      "tier": "A",
+      "ts": 1792461600.0,
+      "undo_payload": {
+       "unread": {
+        "1": 1
+       }
+      },
+      "undone": 1
+     },
+     {
+      "action": "purge",
+      "actor": "user",
+      "allowed": 1,
+      "id": 3,
+      "reason": "用户批量操作",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       5
+      ],
+      "tier": "C",
+      "ts": 1792463400.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "read",
+      "actor": "user",
+      "allowed": 1,
+      "id": 4,
+      "reason": "用户批量操作",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "A",
+      "ts": 1792465200.0,
+      "undo_payload": {
+       "unread": {
+        "6": 1
+       }
+      },
+      "undone": 1
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 5,
+      "reason": "用户手动修正分类：「通知」→「订阅」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792467000.0,
+      "undo_payload": {
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "通知",
+       "governance_reason": "旧版规则分类",
+       "governance_source": "rule",
+       "id": 2,
+       "importance": 1
+      },
+      "undone": 1
+     },
+     {
+      "action": "read",
+      "actor": "user",
+      "allowed": 1,
+      "id": 6,
+      "reason": "用户批量操作",
+      "reversible": 1,
+      "target_count": 2,
+      "target_ids": [
+       1,
+       6
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "unread": {
+        "1": 1,
+        "6": 1
+       }
+      },
+      "undone": 0
+     },
+     {
+      "action": "read",
+      "actor": "user",
+      "allowed": 1,
+      "id": 7,
+      "reason": "用户批量操作",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       1
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "unread": {
+        "1": 0
+       }
+      },
+      "undone": 0
+     },
+     {
+      "action": "unread",
+      "actor": "user",
+      "allowed": 1,
+      "id": 8,
+      "reason": "用户批量操作",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       1
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "unread": {
+        "1": 0
+       }
+      },
+      "undone": 0
+     },
+     {
+      "action": "read",
+      "actor": "user",
+      "allowed": 1,
+      "id": 9,
+      "reason": "用户批量操作",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "unread": {
+        "2": 0
+       }
+      },
+      "undone": 0
+     },
+     {
+      "action": "soft_delete",
+      "actor": "user",
+      "allowed": 1,
+      "id": 10,
+      "reason": "用户批量操作",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "B",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "ids": [
+        2
+       ]
+      },
+      "undone": 0
+     },
+     {
+      "action": "soft_delete",
+      "actor": "user",
+      "allowed": 0,
+      "id": 11,
+      "reason": "无可执行目标",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       999
+      ],
+      "tier": "",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "soft_delete",
+      "actor": "user",
+      "allowed": 0,
+      "id": 12,
+      "reason": "分类「账单」属于受保护类别（交易/安全/重要），禁止自动删除",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       3
+      ],
+      "tier": "",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "soft_delete",
+      "actor": "user",
+      "allowed": 1,
+      "id": 13,
+      "reason": "用户批量操作，1 封被策略拦截",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       5
+      ],
+      "tier": "B",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "ids": [
+        5
+       ]
+      },
+      "undone": 0
+     },
+     {
+      "action": "soft_delete",
+      "actor": "user",
+      "allowed": 1,
+      "id": 14,
+      "reason": "用户对受保护邮件单封二次确认",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       3
+      ],
+      "tier": "B",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "ids": [
+        3
+       ]
+      },
+      "undone": 0
+     },
+     {
+      "action": "soft_delete",
+      "actor": "user",
+      "allowed": 0,
+      "id": 15,
+      "reason": "邮件含附件，可能是发票或合同，禁止自动删除",
+      "reversible": 0,
+      "target_count": 2,
+      "target_ids": [
+       3,
+       4
+      ],
+      "tier": "",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "soft_delete",
+      "actor": "user",
+      "allowed": 1,
+      "id": 16,
+      "reason": "用户对受保护邮件单封二次确认",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       4
+      ],
+      "tier": "B",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "ids": [
+        4
+       ]
+      },
+      "undone": 0
+     },
+     {
+      "action": "read",
+      "actor": "user",
+      "allowed": 1,
+      "id": 17,
+      "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       9
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "read",
+      "actor": "user",
+      "allowed": 1,
+      "id": 18,
+      "reason": "用户批量操作；1 个账户执行失败；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       8
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "purge",
+      "actor": "user",
+      "allowed": 0,
+      "id": 19,
+      "reason": "用户批量操作；1 个账户执行失败",
+      "reversible": 0,
+      "target_count": 0,
+      "target_ids": [],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "purge",
+      "actor": "user",
+      "allowed": 1,
+      "id": 20,
+      "reason": "用户批量操作；1 个账户执行失败",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       8
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "restore",
+      "actor": "user",
+      "allowed": 1,
+      "id": 21,
+      "reason": "从回收站恢复",
+      "reversible": 0,
+      "target_count": 2,
+      "target_ids": [
+       7,
+       2
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "restore",
+      "actor": "user",
+      "allowed": 1,
+      "id": 22,
+      "reason": "从回收站恢复",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       7
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "undo",
+      "actor": "user",
+      "allowed": 1,
+      "id": 23,
+      "reason": "撤销审计 #2（read），恢复 1 封",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "undo",
+      "actor": "user",
+      "allowed": 1,
+      "id": 24,
+      "reason": "撤销审计 #1（soft_delete），恢复 1 封",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       1
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unread",
+      "actor": "user",
+      "allowed": 1,
+      "id": 25,
+      "reason": "用户批量操作",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "unread": {
+        "6": 0
+       }
+      },
+      "undone": 0
+     },
+     {
+      "action": "read",
+      "actor": "user",
+      "allowed": 1,
+      "id": 26,
+      "reason": "用户批量操作",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "unread": {
+        "6": 1
+       }
+      },
+      "undone": 0
+     },
+     {
+      "action": "read",
+      "actor": "user",
+      "allowed": 1,
+      "id": 27,
+      "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       9
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "governance_run",
+      "actor": "system",
+      "allowed": 1,
+      "id": 28,
+      "reason": "三省六部自动分拣完成：1 封，自动回退 0 封，可疑 0 封",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "governance_run",
+      "actor": "system",
+      "allowed": 1,
+      "id": 29,
+      "reason": "三省六部自动分拣完成：0 封，自动回退 0 封，可疑 0 封",
+      "reversible": 0,
+      "target_count": 0,
+      "target_ids": [],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "governance_run",
+      "actor": "system",
+      "allowed": 1,
+      "id": 30,
+      "reason": "三省六部自动分拣完成：5 封，自动回退 0 封，可疑 1 封",
+      "reversible": 0,
+      "target_count": 5,
+      "target_ids": [
+       1,
+       9,
+       2,
+       6,
+       7
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "undo",
+      "actor": "user",
+      "allowed": 1,
+      "id": 31,
+      "reason": "撤销审计 #5（change_category），恢复 1 封",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       5
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 32,
+      "reason": "用户手动修正分类：「通知」→「可疑」（已确认非风险邮件）",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {},
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "通知",
+       "confidence": 1.0,
+       "governance_action": "label_only",
+       "governance_ministry": "刑部",
+       "governance_reason": "旧版规则分类",
+       "governance_source": "rule",
+       "governance_ts": 1792468800.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 2,
+       "importance": 1,
+       "needs_review": 0,
+       "risk_level": "medium",
+       "risk_reasons": "发件域名可疑",
+       "template_key": "corp.example|订阅周刊第 # 期"
+      },
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 33,
+      "reason": "用户手动修正分类：「可疑」→「安全」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {},
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "可疑",
+       "confidence": 1.0,
+       "governance_action": "label_only",
+       "governance_ministry": "刑部",
+       "governance_reason": "用户手动修正分类：「通知」→「可疑」（已确认非风险邮件）",
+       "governance_source": "user",
+       "governance_ts": 1792468800.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 2,
+       "importance": 5,
+       "needs_review": 0,
+       "risk_level": "medium",
+       "risk_reasons": "发件域名可疑",
+       "template_key": "corp.example|订阅周刊第 # 期"
+      },
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 34,
+      "reason": "用户手动修正分类：「安全」→「重要」（已确认非风险邮件）",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {},
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "安全",
+       "confidence": 1.0,
+       "governance_action": "label_only",
+       "governance_ministry": "兵部",
+       "governance_reason": "用户手动修正分类：「可疑」→「安全」",
+       "governance_source": "user",
+       "governance_ts": 1792468800.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 2,
+       "importance": 5,
+       "needs_review": 0,
+       "risk_level": "medium",
+       "risk_reasons": "发件域名可疑",
+       "template_key": "corp.example|订阅周刊第 # 期"
+      },
+      "undone": 1
+     },
+     {
+      "action": "undo",
+      "actor": "user",
+      "allowed": 1,
+      "id": 35,
+      "reason": "撤销审计 #34（change_category），恢复 1 封",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       34
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 36,
+      "reason": "用户手动修正分类：「安全」→「重要」（已确认非风险邮件）",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {},
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "安全",
+       "confidence": 1.0,
+       "governance_action": "label_only",
+       "governance_ministry": "兵部",
+       "governance_reason": "用户手动修正分类：「可疑」→「安全」",
+       "governance_source": "user",
+       "governance_ts": 1792468800.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 2,
+       "importance": 5,
+       "needs_review": 0,
+       "risk_level": "medium",
+       "risk_reasons": "发件域名可疑",
+       "template_key": "corp.example|订阅周刊第 # 期"
+      },
+      "undone": 0
+     },
+     {
+      "action": "restore",
+      "actor": "user",
+      "allowed": 1,
+      "id": 37,
+      "reason": "从回收站恢复",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       5
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 38,
+      "reason": "用户手动修正分类：「账单」→「通知」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       5
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {
+        "acquired": "physical",
+        "action": false,
+        "amount": 28.5,
+        "channel": "real",
+        "cny": 28.5,
+        "currency": "CNY",
+        "direction": "out",
+        "initiator": "self"
+       },
+       "bill_tier": "一般",
+       "bill_tier_locked": 1,
+       "category": "账单",
+       "confidence": 0.0,
+       "governance_action": "label_only",
+       "governance_ministry": "礼部",
+       "governance_reason": "本地规则分类",
+       "governance_source": "rule",
+       "governance_ts": 1792425600.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 5,
+       "importance": 0,
+       "needs_review": 0,
+       "risk_level": "none",
+       "risk_reasons": "",
+       "template_key": ""
+      },
+      "undone": 1
+     },
+     {
+      "action": "undo",
+      "actor": "user",
+      "allowed": 1,
+      "id": 39,
+      "reason": "撤销审计 #38（change_category），恢复 1 封",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       38
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 40,
+      "reason": "用户手动修正分类：「账单」→「订阅」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       5
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {
+        "acquired": "physical",
+        "action": false,
+        "amount": 28.5,
+        "channel": "real",
+        "cny": 28.5,
+        "currency": "CNY",
+        "direction": "out",
+        "initiator": "self"
+       },
+       "bill_tier": "一般",
+       "bill_tier_locked": 1,
+       "category": "账单",
+       "confidence": 0.0,
+       "governance_action": "label_only",
+       "governance_ministry": "礼部",
+       "governance_reason": "本地规则分类",
+       "governance_source": "rule",
+       "governance_ts": 1792425600.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 5,
+       "importance": 0,
+       "needs_review": 0,
+       "risk_level": "none",
+       "risk_reasons": "",
+       "template_key": ""
+      },
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 41,
+      "reason": "用户手动修正分类：「验证码」→「账单」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {},
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "验证码",
+       "confidence": 0.9,
+       "governance_action": "label_only",
+       "governance_ministry": "工部",
+       "governance_reason": "本地规则确定为「验证码」",
+       "governance_source": "rules",
+       "governance_ts": 1792468800.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 6,
+       "importance": 2,
+       "needs_review": 0,
+       "risk_level": "none",
+       "risk_reasons": "",
+       "template_key": ""
+      },
+      "undone": 1
+     },
+     {
+      "action": "undo",
+      "actor": "user",
+      "allowed": 1,
+      "id": 42,
+      "reason": "撤销审计 #41（change_category），恢复 1 封",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       41
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 43,
+      "reason": "用户手动修正分类：「通知」→「账单」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       9
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {},
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "通知",
+       "confidence": 0.9,
+       "governance_action": "label_only",
+       "governance_ministry": "礼部",
+       "governance_reason": "本地规则确定为「通知」",
+       "governance_source": "rules",
+       "governance_ts": 1792468800.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 9,
+       "importance": 1,
+       "needs_review": 0,
+       "risk_level": "none",
+       "risk_reasons": "",
+       "template_key": ""
+      },
+      "undone": 0
+     }
+    ],
+    "messages": [
+     {
+      "account_id": 1,
+      "bill_facets": {},
+      "bill_tier": "",
+      "bill_tier_locked": 0,
+      "category": "通知",
+      "confidence": 0.9,
+      "deleted_ts": 0.0,
+      "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则确定为「通知」",
+      "governance_source": "rules",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
+      "id": 1,
+      "importance": 1,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
+      "uid": 11,
+      "unread": 1
+     },
+     {
+      "account_id": 1,
+      "bill_facets": {},
+      "bill_tier": "",
+      "bill_tier_locked": 0,
+      "category": "重要",
+      "confidence": 1.0,
+      "deleted_ts": 0.0,
+      "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "吏部",
+      "governance_reason": "用户手动修正分类：「安全」→「重要」（已确认非风险邮件）",
+      "governance_source": "user",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
+      "id": 2,
+      "importance": 5,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "corp.example|订阅周刊第 # 期",
+      "uid": 12,
+      "unread": 0
+     },
+     {
+      "account_id": 1,
+      "bill_facets": {},
+      "bill_tier": "重要",
+      "bill_tier_locked": 0,
+      "category": "账单",
+      "confidence": 0.0,
+      "deleted_ts": 1792468800.0,
+      "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
+      "id": 3,
+      "importance": 3,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
+      "uid": 13,
+      "unread": 1
+     },
+     {
+      "account_id": 1,
+      "bill_facets": {},
+      "bill_tier": "",
+      "bill_tier_locked": 0,
+      "category": "其他",
+      "confidence": 0.0,
+      "deleted_ts": 1792468800.0,
+      "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
+      "id": 4,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
+      "uid": 14,
+      "unread": 1
+     },
+     {
+      "account_id": 1,
+      "bill_facets": {},
+      "bill_tier": "",
+      "bill_tier_locked": 0,
+      "category": "订阅",
+      "confidence": 1.0,
+      "deleted_ts": 0.0,
+      "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "用户手动修正分类：「账单」→「订阅」",
+      "governance_source": "user",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
+      "id": 5,
+      "importance": 1,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "corp.example|外卖订单已完成",
+      "uid": 15,
+      "unread": 1
+     },
+     {
+      "account_id": 1,
+      "bill_facets": {},
+      "bill_tier": "",
+      "bill_tier_locked": 0,
+      "category": "验证码",
+      "confidence": 0.9,
+      "deleted_ts": 0.0,
+      "flag_push": 1,
+      "governance_action": "label_only",
+      "governance_ministry": "工部",
+      "governance_reason": "本地规则确定为「验证码」",
+      "governance_source": "rules",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
+      "id": 6,
+      "importance": 2,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
+      "uid": 16,
+      "unread": 0
+     },
+     {
+      "account_id": 1,
+      "bill_facets": {},
+      "bill_tier": "",
+      "bill_tier_locked": 0,
+      "category": "订阅",
+      "confidence": 0.9,
+      "deleted_ts": 0.0,
+      "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则确定为「订阅」",
+      "governance_source": "rules",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
+      "id": 7,
+      "importance": 1,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
+      "uid": 17,
+      "unread": 0
+     },
+     {
+      "account_id": 3,
+      "bill_facets": {
+       "acquired": "unknown",
+       "action": false,
+       "amount": null,
+       "channel": "unknown",
+       "cny": null,
+       "currency": null,
+       "direction": "unknown",
+       "initiator": "unknown"
+      },
+      "bill_tier": "重要",
+      "bill_tier_locked": 0,
+      "category": "账单",
+      "confidence": 1.0,
+      "deleted_ts": 0.0,
+      "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "户部",
+      "governance_reason": "用户手动修正分类：「通知」→「账单」",
+      "governance_source": "user",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
+      "id": 9,
+      "importance": 3,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "example.com|停用账户里的邮件",
+      "uid": 19,
+      "unread": 0
+     }
+    ],
+    "settings": {
+     "admin_hash": true,
+     "ai_backfill_days": "0",
+     "ai_enabled": "0",
+     "ai_scope": "all",
+     "ai_send_body": "0",
+     "bill_amount_threshold": "300",
+     "bill_routine_count": "5",
+     "body_keep_days": "60",
+     "clean_bill_minor_days": "0",
+     "clean_otp_days": "3",
+     "clean_server": "1",
+     "digest_hour": "6",
+     "notify_important": "1",
+     "notify_otp": "0",
+     "sync_read_state": "0"
+    }
+   },
+   "fn": "db_state",
+   "id": "db_state_after_category"
   },
   {
    "args": {
@@ -6559,10 +8925,34 @@
       "undone": 1
      },
      {
-      "action": "read",
+      "action": "change_category",
       "actor": "user",
       "allowed": 1,
       "id": 5,
+      "reason": "用户手动修正分类：「通知」→「订阅」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792467000.0,
+      "undo_payload": {
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "通知",
+       "governance_reason": "旧版规则分类",
+       "governance_source": "rule",
+       "id": 2,
+       "importance": 1
+      },
+      "undone": 1
+     },
+     {
+      "action": "read",
+      "actor": "user",
+      "allowed": 1,
+      "id": 6,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 2,
@@ -6584,7 +8974,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 6,
+      "id": 7,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -6604,7 +8994,7 @@
       "action": "unread",
       "actor": "user",
       "allowed": 1,
-      "id": 7,
+      "id": 8,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -6624,7 +9014,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 8,
+      "id": 9,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -6644,7 +9034,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 9,
+      "id": 10,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -6664,7 +9054,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 10,
+      "id": 11,
       "reason": "无可执行目标",
       "reversible": 0,
       "target_count": 1,
@@ -6680,7 +9070,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 11,
+      "id": 12,
       "reason": "分类「账单」属于受保护类别（交易/安全/重要），禁止自动删除",
       "reversible": 0,
       "target_count": 1,
@@ -6696,7 +9086,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 12,
+      "id": 13,
       "reason": "用户批量操作，1 封被策略拦截",
       "reversible": 1,
       "target_count": 1,
@@ -6716,7 +9106,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 13,
+      "id": 14,
       "reason": "用户对受保护邮件单封二次确认",
       "reversible": 1,
       "target_count": 1,
@@ -6736,7 +9126,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 0,
-      "id": 14,
+      "id": 15,
       "reason": "邮件含附件，可能是发票或合同，禁止自动删除",
       "reversible": 0,
       "target_count": 2,
@@ -6753,7 +9143,7 @@
       "action": "soft_delete",
       "actor": "user",
       "allowed": 1,
-      "id": 15,
+      "id": 16,
       "reason": "用户对受保护邮件单封二次确认",
       "reversible": 1,
       "target_count": 1,
@@ -6773,7 +9163,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 16,
+      "id": 17,
       "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -6789,7 +9179,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 17,
+      "id": 18,
       "reason": "用户批量操作；1 个账户执行失败；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -6805,7 +9195,7 @@
       "action": "purge",
       "actor": "user",
       "allowed": 0,
-      "id": 18,
+      "id": 19,
       "reason": "用户批量操作；1 个账户执行失败",
       "reversible": 0,
       "target_count": 0,
@@ -6819,7 +9209,7 @@
       "action": "purge",
       "actor": "user",
       "allowed": 1,
-      "id": 19,
+      "id": 20,
       "reason": "用户批量操作；1 个账户执行失败",
       "reversible": 0,
       "target_count": 1,
@@ -6835,7 +9225,7 @@
       "action": "restore",
       "actor": "user",
       "allowed": 1,
-      "id": 20,
+      "id": 21,
       "reason": "从回收站恢复",
       "reversible": 0,
       "target_count": 2,
@@ -6852,7 +9242,7 @@
       "action": "restore",
       "actor": "user",
       "allowed": 1,
-      "id": 21,
+      "id": 22,
       "reason": "从回收站恢复",
       "reversible": 0,
       "target_count": 1,
@@ -6868,7 +9258,7 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 22,
+      "id": 23,
       "reason": "撤销审计 #2（read），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
@@ -6884,7 +9274,7 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 23,
+      "id": 24,
       "reason": "撤销审计 #1（soft_delete），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
@@ -6900,7 +9290,7 @@
       "action": "unread",
       "actor": "user",
       "allowed": 1,
-      "id": 24,
+      "id": 25,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -6920,7 +9310,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 25,
+      "id": 26,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -6940,7 +9330,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 26,
+      "id": 27,
       "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -6956,7 +9346,7 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 27,
+      "id": 28,
       "reason": "三省六部自动分拣完成：1 封，自动回退 0 封，可疑 0 封",
       "reversible": 0,
       "target_count": 1,
@@ -6972,7 +9362,7 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 28,
+      "id": 29,
       "reason": "三省六部自动分拣完成：0 封，自动回退 0 封，可疑 0 封",
       "reversible": 0,
       "target_count": 0,
@@ -6986,8 +9376,8 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 29,
-      "reason": "三省六部自动分拣完成：5 封，自动回退 0 封，可疑 0 封",
+      "id": 30,
+      "reason": "三省六部自动分拣完成：5 封，自动回退 0 封，可疑 1 封",
       "reversible": 0,
       "target_count": 5,
       "target_ids": [
@@ -7003,10 +9393,380 @@
       "undone": 0
      },
      {
+      "action": "undo",
+      "actor": "user",
+      "allowed": 1,
+      "id": 31,
+      "reason": "撤销审计 #5（change_category），恢复 1 封",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       5
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 32,
+      "reason": "用户手动修正分类：「通知」→「可疑」（已确认非风险邮件）",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {},
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "通知",
+       "confidence": 1.0,
+       "governance_action": "label_only",
+       "governance_ministry": "刑部",
+       "governance_reason": "旧版规则分类",
+       "governance_source": "rule",
+       "governance_ts": 1792468800.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 2,
+       "importance": 1,
+       "needs_review": 0,
+       "risk_level": "medium",
+       "risk_reasons": "发件域名可疑",
+       "template_key": "corp.example|订阅周刊第 # 期"
+      },
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 33,
+      "reason": "用户手动修正分类：「可疑」→「安全」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {},
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "可疑",
+       "confidence": 1.0,
+       "governance_action": "label_only",
+       "governance_ministry": "刑部",
+       "governance_reason": "用户手动修正分类：「通知」→「可疑」（已确认非风险邮件）",
+       "governance_source": "user",
+       "governance_ts": 1792468800.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 2,
+       "importance": 5,
+       "needs_review": 0,
+       "risk_level": "medium",
+       "risk_reasons": "发件域名可疑",
+       "template_key": "corp.example|订阅周刊第 # 期"
+      },
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 34,
+      "reason": "用户手动修正分类：「安全」→「重要」（已确认非风险邮件）",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {},
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "安全",
+       "confidence": 1.0,
+       "governance_action": "label_only",
+       "governance_ministry": "兵部",
+       "governance_reason": "用户手动修正分类：「可疑」→「安全」",
+       "governance_source": "user",
+       "governance_ts": 1792468800.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 2,
+       "importance": 5,
+       "needs_review": 0,
+       "risk_level": "medium",
+       "risk_reasons": "发件域名可疑",
+       "template_key": "corp.example|订阅周刊第 # 期"
+      },
+      "undone": 1
+     },
+     {
+      "action": "undo",
+      "actor": "user",
+      "allowed": 1,
+      "id": 35,
+      "reason": "撤销审计 #34（change_category），恢复 1 封",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       34
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 36,
+      "reason": "用户手动修正分类：「安全」→「重要」（已确认非风险邮件）",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {},
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "安全",
+       "confidence": 1.0,
+       "governance_action": "label_only",
+       "governance_ministry": "兵部",
+       "governance_reason": "用户手动修正分类：「可疑」→「安全」",
+       "governance_source": "user",
+       "governance_ts": 1792468800.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 2,
+       "importance": 5,
+       "needs_review": 0,
+       "risk_level": "medium",
+       "risk_reasons": "发件域名可疑",
+       "template_key": "corp.example|订阅周刊第 # 期"
+      },
+      "undone": 0
+     },
+     {
+      "action": "restore",
+      "actor": "user",
+      "allowed": 1,
+      "id": 37,
+      "reason": "从回收站恢复",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       5
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 38,
+      "reason": "用户手动修正分类：「账单」→「通知」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       5
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {
+        "acquired": "physical",
+        "action": false,
+        "amount": 28.5,
+        "channel": "real",
+        "cny": 28.5,
+        "currency": "CNY",
+        "direction": "out",
+        "initiator": "self"
+       },
+       "bill_tier": "一般",
+       "bill_tier_locked": 1,
+       "category": "账单",
+       "confidence": 0.0,
+       "governance_action": "label_only",
+       "governance_ministry": "礼部",
+       "governance_reason": "本地规则分类",
+       "governance_source": "rule",
+       "governance_ts": 1792425600.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 5,
+       "importance": 0,
+       "needs_review": 0,
+       "risk_level": "none",
+       "risk_reasons": "",
+       "template_key": ""
+      },
+      "undone": 1
+     },
+     {
+      "action": "undo",
+      "actor": "user",
+      "allowed": 1,
+      "id": 39,
+      "reason": "撤销审计 #38（change_category），恢复 1 封",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       38
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 40,
+      "reason": "用户手动修正分类：「账单」→「订阅」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       5
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {
+        "acquired": "physical",
+        "action": false,
+        "amount": 28.5,
+        "channel": "real",
+        "cny": 28.5,
+        "currency": "CNY",
+        "direction": "out",
+        "initiator": "self"
+       },
+       "bill_tier": "一般",
+       "bill_tier_locked": 1,
+       "category": "账单",
+       "confidence": 0.0,
+       "governance_action": "label_only",
+       "governance_ministry": "礼部",
+       "governance_reason": "本地规则分类",
+       "governance_source": "rule",
+       "governance_ts": 1792425600.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 5,
+       "importance": 0,
+       "needs_review": 0,
+       "risk_level": "none",
+       "risk_reasons": "",
+       "template_key": ""
+      },
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 41,
+      "reason": "用户手动修正分类：「验证码」→「账单」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {},
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "验证码",
+       "confidence": 0.9,
+       "governance_action": "label_only",
+       "governance_ministry": "工部",
+       "governance_reason": "本地规则确定为「验证码」",
+       "governance_source": "rules",
+       "governance_ts": 1792468800.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 6,
+       "importance": 2,
+       "needs_review": 0,
+       "risk_level": "none",
+       "risk_reasons": "",
+       "template_key": ""
+      },
+      "undone": 1
+     },
+     {
+      "action": "undo",
+      "actor": "user",
+      "allowed": 1,
+      "id": 42,
+      "reason": "撤销审计 #41（change_category），恢复 1 封",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       41
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "change_category",
+      "actor": "user",
+      "allowed": 1,
+      "id": 43,
+      "reason": "用户手动修正分类：「通知」→「账单」",
+      "reversible": 1,
+      "target_count": 1,
+      "target_ids": [
+       9
+      ],
+      "tier": "A",
+      "ts": 1792468800.0,
+      "undo_payload": {
+       "bill_facets": {},
+       "bill_tier": "",
+       "bill_tier_locked": 0,
+       "category": "通知",
+       "confidence": 0.9,
+       "governance_action": "label_only",
+       "governance_ministry": "礼部",
+       "governance_reason": "本地规则确定为「通知」",
+       "governance_source": "rules",
+       "governance_ts": 1792468800.0,
+       "governance_version": "mailhub-three-six-v2",
+       "id": 9,
+       "importance": 1,
+       "needs_review": 0,
+       "risk_level": "none",
+       "risk_reasons": "",
+       "template_key": ""
+      },
+      "undone": 0
+     },
+     {
       "action": "delete_account",
       "actor": "user",
       "allowed": 1,
-      "id": 30,
+      "id": 44,
       "reason": "删除账户 off@example.com，本地邮件一并删除",
       "reversible": 0,
       "target_count": 1,
@@ -7022,71 +9782,169 @@
     "messages": [
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "通知",
+      "confidence": 0.9,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则确定为「通知」",
+      "governance_source": "rules",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 1,
+      "importance": 1,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 11,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
-      "category": "订阅",
+      "bill_tier_locked": 0,
+      "category": "重要",
+      "confidence": 1.0,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "吏部",
+      "governance_reason": "用户手动修正分类：「安全」→「重要」（已确认非风险邮件）",
+      "governance_source": "user",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 2,
+      "importance": 5,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "corp.example|订阅周刊第 # 期",
       "uid": 12,
       "unread": 0
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "重要",
+      "bill_tier_locked": 0,
       "category": "账单",
+      "confidence": 0.0,
       "deleted_ts": 1792468800.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 3,
+      "importance": 3,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 13,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "其他",
+      "confidence": 0.0,
       "deleted_ts": 1792468800.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 4,
+      "importance": 0,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 14,
       "unread": 1
      },
      {
       "account_id": 1,
-      "bill_tier": "一般",
-      "category": "账单",
-      "deleted_ts": 1792468800.0,
+      "bill_facets": {},
+      "bill_tier": "",
+      "bill_tier_locked": 0,
+      "category": "订阅",
+      "confidence": 1.0,
+      "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "用户手动修正分类：「账单」→「订阅」",
+      "governance_source": "user",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 5,
+      "importance": 1,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "corp.example|外卖订单已完成",
       "uid": 15,
       "unread": 1
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "验证码",
+      "confidence": 0.9,
       "deleted_ts": 0.0,
       "flag_push": 1,
+      "governance_action": "label_only",
+      "governance_ministry": "工部",
+      "governance_reason": "本地规则确定为「验证码」",
+      "governance_source": "rules",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 6,
+      "importance": 2,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 16,
       "unread": 0
      },
      {
       "account_id": 1,
+      "bill_facets": {},
       "bill_tier": "",
+      "bill_tier_locked": 0,
       "category": "订阅",
+      "confidence": 0.9,
       "deleted_ts": 0.0,
       "flag_push": 0,
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则确定为「订阅」",
+      "governance_source": "rules",
+      "governance_ts": 1792468800.0,
+      "governance_version": "mailhub-three-six-v2",
       "id": 7,
+      "importance": 1,
+      "needs_review": 0,
+      "risk_level": "none",
+      "risk_reasons": "",
+      "template_key": "",
       "uid": 17,
       "unread": 0
      }

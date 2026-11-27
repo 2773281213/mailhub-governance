@@ -193,6 +193,10 @@
    "sender_name": "周刊",
    "sender_addr": "weekly@corp.example",
    "category": "订阅",
+   "confidence": 0.88,
+   "risk_level": "medium",
+   "risk_reasons": "发件域名可疑",
+   "template_key": "corp.example|订阅周刊第 # 期",
    "unread": 0,
    "hours": -10.0
   },
@@ -233,6 +237,8 @@
    "sender_addr": "order@corp.example",
    "category": "账单",
    "bill_tier": "一般",
+   "bill_facets": "{\"acquired\":\"physical\",\"action\":false,\"amount\":28.5,\"channel\":\"real\",\"cny\":28.5,\"currency\":\"CNY\",\"direction\":\"out\",\"initiator\":\"self\"}",
+   "bill_tier_locked": 1,
    "importance": 0,
    "unread": 1,
    "hours": -26.0
@@ -355,6 +361,19 @@
    "reversible": 1,
    "undone": 1,
    "undo_payload": "{\"unread\": {\"6\": 1}}"
+  },
+  {
+   "ts_offset_hours": -0.5,
+   "actor": "user",
+   "action": "change_category",
+   "tier": "A",
+   "target_count": 1,
+   "target_ids": "[2]",
+   "reason": "用户手动修正分类：「通知」→「订阅」",
+   "allowed": 1,
+   "reversible": 1,
+   "undone": 0,
+   "undo_payload": "{\"id\": 2, \"category\": \"通知\", \"importance\": 1, \"governance_source\": \"rule\", \"governance_reason\": \"旧版规则分类\", \"bill_tier\": \"\", \"bill_tier_locked\": 0}"
   }
  ],
  "digests": [],

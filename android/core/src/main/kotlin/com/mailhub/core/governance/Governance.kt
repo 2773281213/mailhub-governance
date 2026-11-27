@@ -311,6 +311,10 @@ object Governance {
         "通知" to "礼部",
     )
 
+    /** 对应 `app._ministry_for_category`：按目标分类映射主责部。 */
+    fun ministryForCategory(category: String): String =
+        if (category == "可疑") "刑部" else CATEGORY_MINISTRY[category] ?: "吏部"
+
     /** 对应 Python `_safe_category`：非法或非字符串分类一律落到「其他」。 */
     fun safeCategory(value: Any?): String =
         if (value is String && value in Rules.CATEGORIES) value else "其他"

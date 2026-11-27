@@ -1,13 +1,17 @@
 package com.mailhub.core.api
 
+import com.mailhub.core.billing.Billing
 import com.mailhub.core.db.Row
 import com.mailhub.core.db.SettingsSchema
+import com.mailhub.core.db.toJsonText
+import com.mailhub.core.governance.Governance
 import com.mailhub.core.imap.connectionErrorText
 import com.mailhub.core.imap.isAuthFailure
 import com.mailhub.core.providers.APP_PASSWORD
 import com.mailhub.core.providers.detect
 import com.mailhub.core.providers.get
 import com.mailhub.core.rules.Policy
+import com.mailhub.core.rules.Rules
 import com.mailhub.core.sync.INITIAL_IMPORT_KEY_PREFIX
 import com.mailhub.core.sync.SyncAccount
 import com.mailhub.core.sync.resolveSecret
@@ -72,6 +76,15 @@ private val BATCH_FIELDS: List<BodyField> = listOf(
 private val IDS_FIELDS: List<BodyField> = listOf(
     BodyField("ids", BodyType.INT_LIST, required = true),
 )
+
+/** `/api/messages/{msg_id}/category` 的请求体字段，对应 `CategoryUpdateBody`。 */
+private val CATEGORY_UPDATE_FIELDS: List<BodyField> = listOf(
+    BodyField("category", BodyType.STRING, required = true),
+    BodyField("clear_risk", BodyType.BOOL, default = false),
+    BodyField("create_rule", BodyType.STRING, default = ""),
+)
+
+private val CATEGORY_CREATE_RULES: Set<String> = setOf("", "sender", "domain")
 
 /**
  * `/api/governance/run` 的请求体字段，对应 `GovernanceRunBody`
@@ -628,6 +641,149 @@ internal fun LocalApi.batchMessagesRoute(call: Call): JsonElement {
             "errors" to errors,
             "audit_id" to auditId,
             "reversible" to (undoPayload != null),
+        ),
+    )
+}
+
+/**
+ * 对应 `update_message_category`：人工修正单封邮件分类，全程可审计、可撤销。
+ *
+ * 与服务器一致的语义：
+ * - 移出「账单」时清空 `bill_tier`、`bill_facets` 与 `bill_tier_locked`；
+ * - 从非账单改入「账单」时先清掉旧等级/锁定再按当前账单策略定级；
+ * - 仅在 `clear_risk=true` 且目标分类不是「可疑」时清除 `risk_level` / `risk_reasons`；
+ * - 撤销载荷完整保存分类、治理、风险、模板键及账单画像字段，供 [MessageOps.undo] 还原。
+ *
+ * 本机差异：`:core` 未提供自定义规则表写入路由，显式传非空 `create_rule` 时返回 400（不静默忽略）。
+ */
+internal fun LocalApi.updateMessageCategoryRoute(call: Call): JsonElement {
+    val msgId = call.pathId("msg_id")
+    val body = parseBody(call.json(), CATEGORY_UPDATE_FIELDS)
+    val newCat = body.str("category")
+    val clearRisk = body.bool("clear_risk")
+    val createRule = body.str("create_rule")
+    if (newCat !in Rules.CATEGORIES) {
+        throw ApiException(400, "非法分类")
+    }
+    if (createRule !in CATEGORY_CREATE_RULES) {
+        throw ApiException(400, "create_rule 必须是 sender 或 domain")
+    }
+    if (createRule.isNotEmpty()) {
+        throw ApiException(400, "本机模式暂不支持创建自定义规则")
+    }
+    val row = db.queryOne(
+        """SELECT id, subject, sender_addr, body_text, category, importance, confidence,
+                  needs_review, governance_source, governance_reason, governance_version,
+                  governance_ministry, governance_action, governance_ts,
+                  risk_level, risk_reasons, template_key, bill_tier, bill_facets, bill_tier_locked
+           FROM messages WHERE id=? AND deleted_ts=0""",
+        msgId,
+    ) ?: throw ApiException(404, "邮件不存在")
+    val prev = row.toMap()
+    val nowTs = clock.now()
+    var newImp = Governance.defaultImportance(newCat)
+    val prevCategory = row.str("category") ?: ""
+    val prevRiskLevel = row.str("risk_level") ?: ""
+    val prevRiskReasons = row.str("risk_reasons") ?: ""
+    val newRisk = if (clearRisk && newCat != "可疑") "none" else prevRiskLevel.ifEmpty { "none" }
+    val newRiskReasons = if (clearRisk && newCat != "可疑") "" else prevRiskReasons
+    val prevTemplateKey = row.str("template_key") ?: ""
+    val templateKey = prevTemplateKey.ifEmpty {
+        Billing.templateKey(row.str("sender_addr") ?: "", row.str("subject") ?: "")
+    }
+    val newBillTier: String
+    val newBillFacets: String
+    val newBillLocked: Long
+    if (newCat == "账单") {
+        val billSource = LinkedHashMap<String, Any?>(prev)
+        if (prevCategory != "账单") {
+            billSource["bill_tier"] = ""
+            billSource["bill_tier_locked"] = 0L
+            newBillLocked = 0L
+        } else {
+            newBillLocked = row.long("bill_tier_locked") ?: 0L
+        }
+        billSource["template_key"] = templateKey
+        val bill = governance.decideBill(
+            billSource,
+            cfg = governance.billConfig(),
+            now = nowTs,
+        )
+        newBillTier = bill.tier
+        newBillFacets = toJsonText(bill.facets)
+        newImp = Billing.tierImportance(newBillTier, bill.facets, newImp)
+    } else {
+        newBillTier = ""
+        newBillFacets = "{}"
+        newBillLocked = 0L
+    }
+
+    var reason = "用户手动修正分类：「$prevCategory」→「$newCat」"
+    if (clearRisk && prevRiskLevel.isNotEmpty() && prevRiskLevel != "none") {
+        reason += "（已确认非风险邮件）"
+    }
+    db.transaction {
+        db.execute(
+            """UPDATE messages
+               SET category=?, importance=?, confidence=1.0, needs_review=0,
+                   governance_version=?, governance_ministry=?, governance_action='label_only',
+                   governance_source='user', governance_reason=?, governance_ts=?,
+                   risk_level=?, risk_reasons=?, template_key=?,
+                   bill_tier=?, bill_facets=?, bill_tier_locked=?
+               WHERE id=?""",
+            newCat,
+            newImp,
+            Governance.VERSION,
+            Governance.ministryForCategory(newCat),
+            reason,
+            nowTs,
+            newRisk,
+            newRiskReasons,
+            templateKey,
+            newBillTier,
+            newBillFacets,
+            newBillLocked,
+            msgId,
+        )
+    }
+    val undoPayload = linkedMapOf<String, Any?>(
+        "id" to msgId,
+        "category" to prevCategory,
+        "importance" to (row.long("importance") ?: 0L),
+        "confidence" to (row.double("confidence") ?: 0.0),
+        "needs_review" to (row.long("needs_review") ?: 0L),
+        "governance_source" to (row.str("governance_source") ?: ""),
+        "governance_reason" to (row.str("governance_reason") ?: ""),
+        "governance_version" to (row.str("governance_version") ?: ""),
+        "governance_ministry" to (row.str("governance_ministry") ?: ""),
+        "governance_action" to (row.str("governance_action") ?: ""),
+        "governance_ts" to (row.double("governance_ts") ?: 0.0),
+        "risk_level" to prevRiskLevel.ifEmpty { "none" },
+        "risk_reasons" to prevRiskReasons,
+        "template_key" to prevTemplateKey,
+        "bill_tier" to (row.str("bill_tier") ?: ""),
+        "bill_facets" to (row.str("bill_facets") ?: "").ifEmpty { "{}" },
+        "bill_tier_locked" to (row.long("bill_tier_locked") ?: 0L),
+    )
+    val auditId = db.audit(
+        "change_category",
+        actor = "user",
+        tier = "A",
+        targetIds = listOf(msgId),
+        reason = reason,
+        reversible = true,
+        undoPayload = undoPayload,
+    )
+    return jsonOf(
+        linkedMapOf<String, Any?>(
+            "ok" to true,
+            "id" to msgId,
+            "category" to newCat,
+            "bill_tier" to newBillTier,
+            "display_category" to displayCategory(newCat, newBillTier),
+            "risk_level" to newRisk,
+            "audit_id" to auditId,
+            "rule_id" to 0L,
         ),
     )
 }

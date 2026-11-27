@@ -449,6 +449,26 @@ class LocalApiWriteTest {
         }
     }
 
+    @Test
+    fun updateCategoryRejectsCreateRuleInLocalModeWithoutWritingAnything() {
+        withWriteApi { api, db, _ ->
+            val auditBefore = db.queryOne("SELECT COUNT(*) c FROM audit_log")?.long("c")
+            for (ruleKind in listOf("sender", "domain")) {
+                val response = api.handle(
+                    LocalRequest(
+                        "POST",
+                        "/api/messages/1/category",
+                        body = """{"category":"重要","create_rule":"$ruleKind"}""",
+                    ),
+                )
+                assertEquals(ruleKind, 400, response.status)
+                assertEquals("本机模式暂不支持创建自定义规则", response.detailText())
+            }
+            assertEquals("通知", db.queryOne("SELECT category FROM messages WHERE id=1")?.str("category"))
+            assertEquals(auditBefore, db.queryOne("SELECT COUNT(*) c FROM audit_log")?.long("c"))
+        }
+    }
+
     // ---------------- 工具 ----------------
 
     private fun createAccount(api: LocalApi, provider: String, email: String): LocalResponse =

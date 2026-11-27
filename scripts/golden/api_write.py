@@ -435,6 +435,43 @@ SETTINGS_REQUESTS = [
     ("settings_empty_body", {}),
 ]
 
+# 单封分类纠偏与撤销用例（含旧版缺字段审计载荷 COALESCE 还原、风险护栏、账单进出定级/清锁）。
+# 元组：(用例 id, 方法, 路径, 请求体, 桩模式, 需要从响应记录的变量)。
+CATEGORY_REQUESTS = [
+    ("undo_legacy_change_category", "POST", "/api/audit/5/undo", None, {}, {}),
+    ("category_invalid", "POST", "/api/messages/2/category", {"category": "未知分类"}, {}, {}),
+    ("category_bad_create_rule", "POST", "/api/messages/2/category",
+     {"category": "重要", "create_rule": "subject"}, {}, {}),
+    ("category_missing_message", "POST", "/api/messages/999/category",
+     {"category": "重要"}, {}, {}),
+    ("category_deleted_message", "POST", "/api/messages/3/category",
+     {"category": "重要"}, {}, {}),
+    ("category_missing_field", "POST", "/api/messages/2/category", {}, {}, {}),
+    ("category_bad_path_id", "POST", "/api/messages/abc/category",
+     {"category": "重要"}, {}, {}),
+    ("category_suspicious_keeps_risk", "POST", "/api/messages/2/category",
+     {"category": "可疑", "clear_risk": True}, {}, {}),
+    ("category_keep_risk", "POST", "/api/messages/2/category",
+     {"category": "安全", "clear_risk": False}, {}, {}),
+    ("category_clear_risk", "POST", "/api/messages/2/category",
+     {"category": "重要", "clear_risk": True}, {}, {"clear_risk_audit": "audit_id"}),
+    ("undo_category_clear_risk", "POST", "/api/audit/${clear_risk_audit}/undo", None, {}, {}),
+    ("category_clear_risk_final", "POST", "/api/messages/2/category",
+     {"category": "重要", "clear_risk": True}, {}, {}),
+    ("restore_bill_for_category", "POST", "/api/trash/restore", {"ids": [5]}, {}, {}),
+    ("category_leave_bill_clears_lock", "POST", "/api/messages/5/category",
+     {"category": "通知"}, {}, {"leave_bill_audit": "audit_id"}),
+    ("undo_leave_bill_restores_lock", "POST", "/api/audit/${leave_bill_audit}/undo",
+     None, {}, {}),
+    ("category_leave_bill_final", "POST", "/api/messages/5/category",
+     {"category": "订阅"}, {}, {}),
+    ("category_enter_bill", "POST", "/api/messages/6/category",
+     {"category": "账单"}, {}, {"enter_bill_audit": "audit_id"}),
+    ("undo_enter_bill", "POST", "/api/audit/${enter_bill_audit}/undo", None, {}, {}),
+    ("category_enter_bill_final", "POST", "/api/messages/9/category",
+     {"category": "账单"}, {}, {}),
+]
+
 
 def _set_stubs(stubs: dict) -> None:
     STUBS.clear()
@@ -451,7 +488,11 @@ def _pick_headers(response) -> dict:
     return headers
 
 
-def _record(client: TestClient, case_id: str, method: str, path: str, body, stubs: dict) -> dict:
+def _record(client: TestClient, case_id: str, method: str, path: str, body, stubs: dict,
+            capture: dict | None = None, captured: dict | None = None) -> dict:
+    if captured:
+        for name, value in captured.items():
+            path = path.replace(f"${{{name}}}", str(value))
     _set_stubs(stubs)
     CALLS.clear()
     kwargs = {}
@@ -462,6 +503,9 @@ def _record(client: TestClient, case_id: str, method: str, path: str, body, stub
         payload = response.json()
     except ValueError:
         payload = response.text
+    if capture and captured is not None and isinstance(payload, dict):
+        for name, key in capture.items():
+            captured[name] = payload[key]
     calls = list(CALLS)
     return {
         "id": case_id,
@@ -514,11 +558,26 @@ def _export_db() -> dict:
         })
     messages = []
     for row in conn.execute(
-            """SELECT id, account_id, uid, category, bill_tier, unread, deleted_ts, flag_push
+            """SELECT id, account_id, uid, category, importance, confidence, needs_review,
+                      risk_level, risk_reasons, template_key, bill_tier, bill_facets,
+                      bill_tier_locked, governance_version, governance_ministry,
+                      governance_action, governance_source, governance_reason, governance_ts,
+                      unread, deleted_ts, flag_push
                FROM messages ORDER BY id""").fetchall():
         messages.append({
             "id": row["id"], "account_id": row["account_id"], "uid": row["uid"],
-            "category": row["category"], "bill_tier": row["bill_tier"],
+            "category": row["category"], "importance": row["importance"],
+            "confidence": row["confidence"], "needs_review": row["needs_review"],
+            "risk_level": row["risk_level"], "risk_reasons": row["risk_reasons"],
+            "template_key": row["template_key"], "bill_tier": row["bill_tier"],
+            "bill_facets": json.loads(row["bill_facets"] or "{}"),
+            "bill_tier_locked": row["bill_tier_locked"],
+            "governance_version": row["governance_version"],
+            "governance_ministry": row["governance_ministry"],
+            "governance_action": row["governance_action"],
+            "governance_source": row["governance_source"],
+            "governance_reason": row["governance_reason"],
+            "governance_ts": row["governance_ts"],
             "unread": row["unread"], "deleted_ts": row["deleted_ts"],
             "flag_push": row["flag_push"],
         })
@@ -527,6 +586,9 @@ def _export_db() -> dict:
             """SELECT id, ts, actor, action, tier, target_count, target_ids, reason,
                       allowed, reversible, undone, undo_payload
                FROM audit_log ORDER BY id""").fetchall():
+        parsed_undo = json.loads(row["undo_payload"]) if row["undo_payload"] else None
+        if isinstance(parsed_undo, dict) and isinstance(parsed_undo.get("bill_facets"), str):
+            parsed_undo["bill_facets"] = json.loads(parsed_undo["bill_facets"] or "{}")
         audit.append({
             "id": row["id"], "ts": row["ts"], "actor": row["actor"],
             "action": row["action"], "tier": row["tier"],
@@ -534,7 +596,7 @@ def _export_db() -> dict:
             "target_ids": json.loads(row["target_ids"] or "[]"),
             "reason": row["reason"], "allowed": row["allowed"],
             "reversible": row["reversible"], "undone": row["undone"],
-            "undo_payload": json.loads(row["undo_payload"]) if row["undo_payload"] else None,
+            "undo_payload": parsed_undo,
         })
     settings = {}
     for key in SETTINGS_KEYS:
@@ -605,6 +667,10 @@ def build_cases() -> list:
         cases.append(_record(client, "governance_run_days_negative", "POST",
                              "/api/governance/run", {"days": -1}, {}))
         cases.append(_db_state("db_state_final"))
+        captured: dict = {}
+        for case_id, method, path, body, stubs, capture in CATEGORY_REQUESTS:
+            cases.append(_record(client, case_id, method, path, body, stubs, capture, captured))
+        cases.append(_db_state("db_state_after_category"))
         # busy 用例放最后：Python 侧手动占住进程内运行锁，Kotlin 侧用一个卡住的治理线程。
         governance = sys.modules["governance"]
         governance._RUN_LOCK.acquire()

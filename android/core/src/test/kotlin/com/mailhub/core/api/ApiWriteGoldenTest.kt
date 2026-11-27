@@ -73,8 +73,8 @@ class ApiWriteGoldenTest {
             }
         }
         // 用例数变少说明脚本没有导出全，防止金标被悄悄削小
-        assertTrue("request 用例太少：$requests", requests >= 107)
-        assertEquals("db_state 用例要恰好五条", 5, dbStates)
+        assertTrue("request 用例太少：$requests", requests >= 125)
+        assertEquals("db_state 用例要恰好六条", 6, dbStates)
     }
 
     /**
@@ -197,7 +197,11 @@ class ApiWriteGoldenTest {
             )
         }
         val messages = db.query(
-            """SELECT id, account_id, uid, category, bill_tier, unread, deleted_ts, flag_push
+            """SELECT id, account_id, uid, category, importance, confidence, needs_review,
+                      risk_level, risk_reasons, template_key, bill_tier, bill_facets,
+                      bill_tier_locked, governance_version, governance_ministry,
+                      governance_action, governance_source, governance_reason, governance_ts,
+                      unread, deleted_ts, flag_push
                FROM messages ORDER BY id""",
         ).map { row ->
             linkedMapOf<String, Any?>(
@@ -205,7 +209,21 @@ class ApiWriteGoldenTest {
                 "account_id" to row.long("account_id"),
                 "uid" to row.long("uid"),
                 "category" to row.str("category"),
+                "importance" to row.long("importance"),
+                "confidence" to row.double("confidence"),
+                "needs_review" to row.long("needs_review"),
+                "risk_level" to row.str("risk_level"),
+                "risk_reasons" to row.str("risk_reasons"),
+                "template_key" to row.str("template_key"),
                 "bill_tier" to row.str("bill_tier"),
+                "bill_facets" to parseOptionalJson((row.str("bill_facets") ?: "").ifEmpty { "{}" }),
+                "bill_tier_locked" to row.long("bill_tier_locked"),
+                "governance_version" to row.str("governance_version"),
+                "governance_ministry" to row.str("governance_ministry"),
+                "governance_action" to row.str("governance_action"),
+                "governance_source" to row.str("governance_source"),
+                "governance_reason" to row.str("governance_reason"),
+                "governance_ts" to row.double("governance_ts"),
                 "unread" to row.long("unread"),
                 "deleted_ts" to row.double("deleted_ts"),
                 "flag_push" to row.long("flag_push"),
@@ -228,7 +246,7 @@ class ApiWriteGoldenTest {
                 "allowed" to row.long("allowed"),
                 "reversible" to row.long("reversible"),
                 "undone" to row.long("undone"),
-                "undo_payload" to parseOptionalJson(row.str("undo_payload")),
+                "undo_payload" to normalizeUndoPayload(parseOptionalJson(row.str("undo_payload"))),
             )
         }
         val stored = LinkedHashMap<String, String>()
@@ -259,6 +277,17 @@ class ApiWriteGoldenTest {
     private fun parseOptionalJson(text: String?): JsonElement? {
         if (text.isNullOrEmpty()) return null
         return runCatching { Json.parseToJsonElement(text) }.getOrNull()
+    }
+
+    /** `undo_payload.bill_facets` 源自 SQLite JSON 文本列，解析成对象后再比结构（规则 5）。 */
+    private fun normalizeUndoPayload(payload: JsonElement?): JsonElement? {
+        if (payload !is JsonObject) return payload
+        val rawFacets = payload["bill_facets"] as? JsonPrimitive ?: return payload
+        if (!rawFacets.isString) return payload
+        val parsed = parseOptionalJson(rawFacets.content.ifEmpty { "{}" }) ?: return payload
+        val copy = LinkedHashMap<String, JsonElement>(payload)
+        copy["bill_facets"] = parsed
+        return JsonObject(copy)
     }
 
     /**

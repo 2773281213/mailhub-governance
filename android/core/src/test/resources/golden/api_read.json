@@ -170,7 +170,32 @@
      "content-type": "application/json"
     },
     "json": {
-     "last_run": null,
+     "last_run": {
+      "ai_count": 1,
+      "category_counts": {
+       "账单": 1
+      },
+      "error": "",
+      "error_count": 0,
+      "fallback_count": 0,
+      "finished_ts": 1792465200.0,
+      "id": 2,
+      "ministry_counts": {
+       "兵部": 0,
+       "刑部": 0,
+       "吏部": 0,
+       "工部": 0,
+       "户部": 1,
+       "礼部": 0
+      },
+      "processed_count": 1,
+      "selected_count": 1,
+      "started_ts": 1792464840.0,
+      "status": "done",
+      "suspicious_count": 0,
+      "trigger": "user-resort",
+      "version": "mailhub-three-six-v2"
+     },
      "ministries": [
       "吏部",
       "户部",
@@ -5003,6 +5028,349 @@
    },
    "fn": "request",
    "id": "message_deleted"
+  },
+  {
+   "args": {
+    "method": "GET",
+    "path": "/api/messages/1/decisions",
+    "query": {}
+   },
+   "expected": {
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "current": {
+      "bill_tier": "重要",
+      "category": "账单",
+      "confidence": 0.0,
+      "display_category": "重要账单",
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
+      "id": 1,
+      "importance": 4,
+      "risk_level": "none",
+      "risk_reasons": ""
+     },
+     "decisions": [
+      {
+       "category_after": "账单",
+       "category_before": "账单",
+       "confidence": 0.96,
+       "evidence": {
+        "ai_consulted": true,
+        "attachment": false,
+        "bill_tier": "重要",
+        "bulk": false,
+        "financial": true,
+        "important_relationship": false,
+        "otp": false,
+        "prompt_injection": false,
+        "risk_level": "none",
+        "rule_category": "账单",
+        "security": false,
+        "sender_kind": "automated",
+        "subscription": false,
+        "unsubscribe": false
+       },
+       "fallback": 0,
+       "id": 2,
+       "ministry": "户部",
+       "reason": "门下省复核通过：季度应缴账单",
+       "run_id": 2,
+       "source": "ai",
+       "ts": 1792465200.0,
+       "version": "mailhub-three-six-v2"
+      },
+      {
+       "category_after": "账单",
+       "category_before": "其他",
+       "confidence": 0.9,
+       "evidence": {
+        "ai_consulted": false,
+        "attachment": false,
+        "bulk": false,
+        "financial": true,
+        "important_relationship": false,
+        "otp": false,
+        "prompt_injection": false,
+        "risk_level": "none",
+        "rule_category": "账单",
+        "security": false,
+        "sender_kind": "automated",
+        "subscription": false,
+        "unsubscribe": false
+       },
+       "fallback": 0,
+       "id": 1,
+       "ministry": "户部",
+       "reason": "本地规则分类：财务关键词命中",
+       "run_id": 1,
+       "source": "rule",
+       "ts": 1792450800.0,
+       "version": "mailhub-three-six-v2"
+      }
+     ],
+     "message_id": 1
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "message_decisions_with_history"
+  },
+  {
+   "args": {
+    "method": "GET",
+    "path": "/api/messages/1/decisions",
+    "query": {
+     "limit": "1"
+    }
+   },
+   "expected": {
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "current": {
+      "bill_tier": "重要",
+      "category": "账单",
+      "confidence": 0.0,
+      "display_category": "重要账单",
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
+      "id": 1,
+      "importance": 4,
+      "risk_level": "none",
+      "risk_reasons": ""
+     },
+     "decisions": [
+      {
+       "category_after": "账单",
+       "category_before": "账单",
+       "confidence": 0.96,
+       "evidence": {
+        "ai_consulted": true,
+        "attachment": false,
+        "bill_tier": "重要",
+        "bulk": false,
+        "financial": true,
+        "important_relationship": false,
+        "otp": false,
+        "prompt_injection": false,
+        "risk_level": "none",
+        "rule_category": "账单",
+        "security": false,
+        "sender_kind": "automated",
+        "subscription": false,
+        "unsubscribe": false
+       },
+       "fallback": 0,
+       "id": 2,
+       "ministry": "户部",
+       "reason": "门下省复核通过：季度应缴账单",
+       "run_id": 2,
+       "source": "ai",
+       "ts": 1792465200.0,
+       "version": "mailhub-three-six-v2"
+      }
+     ],
+     "message_id": 1
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "message_decisions_limit_one"
+  },
+  {
+   "args": {
+    "method": "GET",
+    "path": "/api/messages/1/decisions",
+    "query": {
+     "limit": "0"
+    }
+   },
+   "expected": {
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "current": {
+      "bill_tier": "重要",
+      "category": "账单",
+      "confidence": 0.0,
+      "display_category": "重要账单",
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
+      "id": 1,
+      "importance": 4,
+      "risk_level": "none",
+      "risk_reasons": ""
+     },
+     "decisions": [
+      {
+       "category_after": "账单",
+       "category_before": "账单",
+       "confidence": 0.96,
+       "evidence": {
+        "ai_consulted": true,
+        "attachment": false,
+        "bill_tier": "重要",
+        "bulk": false,
+        "financial": true,
+        "important_relationship": false,
+        "otp": false,
+        "prompt_injection": false,
+        "risk_level": "none",
+        "rule_category": "账单",
+        "security": false,
+        "sender_kind": "automated",
+        "subscription": false,
+        "unsubscribe": false
+       },
+       "fallback": 0,
+       "id": 2,
+       "ministry": "户部",
+       "reason": "门下省复核通过：季度应缴账单",
+       "run_id": 2,
+       "source": "ai",
+       "ts": 1792465200.0,
+       "version": "mailhub-three-six-v2"
+      },
+      {
+       "category_after": "账单",
+       "category_before": "其他",
+       "confidence": 0.9,
+       "evidence": {
+        "ai_consulted": false,
+        "attachment": false,
+        "bulk": false,
+        "financial": true,
+        "important_relationship": false,
+        "otp": false,
+        "prompt_injection": false,
+        "risk_level": "none",
+        "rule_category": "账单",
+        "security": false,
+        "sender_kind": "automated",
+        "subscription": false,
+        "unsubscribe": false
+       },
+       "fallback": 0,
+       "id": 1,
+       "ministry": "户部",
+       "reason": "本地规则分类：财务关键词命中",
+       "run_id": 1,
+       "source": "rule",
+       "ts": 1792450800.0,
+       "version": "mailhub-three-six-v2"
+      }
+     ],
+     "message_id": 1
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "message_decisions_limit_zero"
+  },
+  {
+   "args": {
+    "method": "GET",
+    "path": "/api/messages/2/decisions",
+    "query": {}
+   },
+   "expected": {
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "current": {
+      "bill_tier": "",
+      "category": "订阅",
+      "confidence": 0.0,
+      "display_category": "订阅",
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
+      "id": 2,
+      "importance": 0,
+      "risk_level": "none",
+      "risk_reasons": ""
+     },
+     "decisions": [],
+     "message_id": 2
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "message_decisions_empty"
+  },
+  {
+   "args": {
+    "method": "GET",
+    "path": "/api/messages/16/decisions",
+    "query": {}
+   },
+   "expected": {
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "current": {
+      "bill_tier": "",
+      "category": "其他",
+      "confidence": 0.0,
+      "display_category": "其他",
+      "governance_action": "label_only",
+      "governance_ministry": "礼部",
+      "governance_reason": "本地规则分类",
+      "governance_source": "rule",
+      "governance_ts": 1792425600.0,
+      "governance_version": "mailhub-three-six-v2",
+      "id": 16,
+      "importance": 0,
+      "risk_level": "none",
+      "risk_reasons": ""
+     },
+     "decisions": [],
+     "message_id": 16
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "message_decisions_deleted_readable"
+  },
+  {
+   "args": {
+    "method": "GET",
+    "path": "/api/messages/9999/decisions",
+    "query": {}
+   },
+   "expected": {
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": "邮件不存在"
+    },
+    "status": 404
+   },
+   "fn": "request",
+   "id": "message_decisions_missing"
   },
   {
    "args": {

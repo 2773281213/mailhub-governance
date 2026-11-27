@@ -15,7 +15,9 @@ import com.mailhub.core.providers.Provider
 import com.mailhub.core.rules.Rules
 import com.mailhub.core.text.Py
 import com.mailhub.core.text.pyStrip
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.math.BigInteger
 import java.net.URI
@@ -217,6 +219,7 @@ class LocalApi(
         get("/api/status", ::syncStatusRoute),
         get("/api/messages", ::messagesRoute),
         getCall("/api/messages/{msg_id}", ::messageDetailCall),
+        getCall("/api/messages/{msg_id}/decisions", ::messageDecisionsCall),
         get("/api/changes", ::changesRoute),
         get("/api/otp", ::otpRoute),
         get("/api/review", ::reviewRoute),
@@ -233,6 +236,7 @@ class LocalApi(
         post("/api/accounts/{acc_id}/test", ::testAccountRoute),
         post("/api/sync-all", ::syncAllRoute),
         post("/api/messages/batch", ::batchMessagesRoute),
+        post("/api/messages/{msg_id}/category", ::updateMessageCategoryRoute),
         post("/api/trash/restore", ::restoreTrashRoute),
         post("/api/audit/{audit_id}/undo", ::undoActionRoute),
         post("/api/governance/run", ::governanceRunRoute),
@@ -293,6 +297,13 @@ class LocalApi(
     /** `/api/messages/{msg_id}`：把路径参数转成整数后交给原来的处理函数。 */
     private fun messageDetailCall(call: Call): JsonElement =
         messageDetailRoute(call.query, parsePathId("msg_id", call.pathText("msg_id")))
+
+    /** `/api/messages/{msg_id}/decisions`：返回单封邮件的三省六部裁决溯源。 */
+    private fun messageDecisionsCall(call: Call): JsonElement {
+        val msgId = parsePathId("msg_id", call.pathText("msg_id"))
+        val rawLimit = call.query.long("limit", 20L)
+        return messageDecisionsRoute(msgId, rawLimit)
+    }
 
     /** 拆出路径与查询参数；`path` 里带 `?` 时一并解析（拦截器正常情况下不会这样传）。 */
     private fun splitTarget(request: LocalRequest): Pair<String, Params> {
@@ -578,6 +589,45 @@ class LocalApi(
         }
         // 返回改动之前的快照：Python 也是先 `d = dict(row)` 再写库
         return jsonOf(row.toMap())
+    }
+
+    /** 对应 `message_decisions`：返回单封邮件当前治理状态与自动裁决历史（不含正文）。 */
+    private fun messageDecisionsRoute(msgId: Long, rawLimit: Long): JsonElement {
+        val row = db.queryOne(
+            """SELECT id, category, bill_tier, confidence, importance, risk_level, risk_reasons,
+                      governance_version, governance_ministry, governance_action,
+                      governance_source, governance_reason, governance_ts
+               FROM messages WHERE id=?""",
+            msgId,
+        ) ?: throw ApiException(404, "邮件不存在")
+        val cap = (if (rawLimit == 0L) 20L else rawLimit).coerceIn(1L, 50L)
+        val decisions = db.query(
+            """SELECT id, run_id, ts, version, ministry, category_before, category_after,
+                      confidence, source, fallback, reason, evidence
+               FROM governance_decisions WHERE message_id=? ORDER BY ts DESC, id DESC LIMIT ?""",
+            msgId,
+            cap,
+        ).map { r ->
+            val item = LinkedHashMap<String, Any?>(r.toMap())
+            val rawEvidence = r.str("evidence") ?: ""
+            val parsed = if (rawEvidence.isEmpty()) {
+                null
+            } else {
+                runCatching { Json.parseToJsonElement(rawEvidence) }.getOrNull()
+            }
+            item["evidence"] = parsed as? JsonObject ?: JsonObject(emptyMap())
+            item
+        }
+        val current = LinkedHashMap<String, Any?>(row.toMap())
+        current["display_category"] =
+            displayCategory(row.strOrEmpty("category"), row.strOrEmpty("bill_tier"))
+        return jsonOf(
+            linkedMapOf<String, Any?>(
+                "message_id" to msgId,
+                "current" to current,
+                "decisions" to decisions,
+            ),
+        )
     }
 
     // ---------------- 增量变更 ----------------
@@ -914,7 +964,7 @@ class LocalApi(
     // ---------------- 内部实现 ----------------
 
     /** 对应 `_display_category`：账单按等级拆成「重要账单」「一般账单」，未定级按重要展示。 */
-    private fun displayCategory(category: String, billTier: String): String {
+    internal fun displayCategory(category: String, billTier: String): String {
         val name = governance.displayCategory(category, billTier)
         return if (name == "账单") IMPORTANT_TIER_BILL else name
     }
