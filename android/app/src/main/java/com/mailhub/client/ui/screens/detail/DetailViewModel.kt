@@ -29,11 +29,21 @@ class DetailViewModel(private val gateway: DetailGateway) : ViewModel() {
 
     private var loadedId = 0L
 
-    /** 每次进入详情调用一次；同一封邮件重复进入不重复请求。 */
+    /**
+     * 每次从外壳路由进入详情页时调用。
+     *
+     * 同一会话内用户可能删除后从回收站恢复同一封邮件、在收件箱批量改分类或在安全中心撤销操作，
+     * 因此重新进入同一 messageId 也必须重置瞬态信号并拉取最新详情（保留已加载的账户与分类字典避免闪烁）。
+     */
     fun onEnter(messageId: Long) {
-        if (loadedId == messageId && _state.value.message != null) return
         loadedId = messageId
-        _state.value = DetailUiState(messageId = messageId)
+        val previous = _state.value
+        _state.value = DetailUiState(
+            messageId = messageId,
+            accounts = previous.accounts,
+            categories = previous.categories,
+            editableCategories = previous.editableCategories,
+        )
         loadMeta()
         loadMessage(messageId)
     }
@@ -133,6 +143,19 @@ class DetailViewModel(private val gateway: DetailGateway) : ViewModel() {
         _state.update { it.copy(linkToOpen = null) }
     }
 
+    /** 页面层把已读/未读/删除/分类变更同步给外壳后清空一次性信号。 */
+    fun clearMarkedRead() {
+        _state.update { it.copy(markedRead = false) }
+    }
+
+    fun clearMarkedUnread() {
+        _state.update { it.copy(markedUnread = false) }
+    }
+
+    fun clearDeleted() {
+        _state.update { it.copy(deleted = false) }
+    }
+
     /** 页面层把分类变更写回收件箱后清空一次性信号。 */
     fun clearCategoryUpdated() {
         _state.update { it.copy(categoryUpdated = null) }
@@ -182,6 +205,7 @@ class DetailViewModel(private val gateway: DetailGateway) : ViewModel() {
                         governanceSource = "user",
                         governanceReason = reason,
                     )
+                    val shouldReloadDecisions = _state.value.decisionsExpanded
                     _state.update { state ->
                         state.copy(
                             updatingCategory = false,
@@ -189,6 +213,7 @@ class DetailViewModel(private val gateway: DetailGateway) : ViewModel() {
                             clearRisk = false,
                             selectedCategory = result.category,
                             message = updatedMessage,
+                            decisionsLoaded = false,
                             categoryUpdated = CategorySyncUpdate(
                                 id = message.id,
                                 category = result.category,
@@ -198,6 +223,9 @@ class DetailViewModel(private val gateway: DetailGateway) : ViewModel() {
                             ),
                             notice = "已改为「$displayCat」",
                         )
+                    }
+                    if (shouldReloadDecisions) {
+                        loadDecisions(force = true)
                     }
                 },
                 onFailure = { error ->

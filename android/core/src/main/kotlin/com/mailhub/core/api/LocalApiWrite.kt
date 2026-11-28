@@ -240,6 +240,9 @@ private fun resolveHost(body: AccountBody): Pair<String, Long> {
     if (host.isEmpty()) {
         throw ApiException(400, "缺少 IMAP 服务器地址")
     }
+    if (port !in 1L..65535L) {
+        throw ApiException(400, "IMAP 端口超出范围，请填写 1-65535 之间的端口")
+    }
     return host to port
 }
 

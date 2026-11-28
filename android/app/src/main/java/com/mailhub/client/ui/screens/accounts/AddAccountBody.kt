@@ -22,6 +22,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.mailhub.client.data.accounts.AuthMethod
 import com.mailhub.client.data.accounts.MethodOAuthBrowser
@@ -396,6 +397,7 @@ private fun SecretBody(
             onValueChange = { onEvent(AddAccountEvent.SecretChanged(it)) },
             label = method.inputLabel.ifBlank { method.label },
             enabled = !state.submitting,
+            visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done,

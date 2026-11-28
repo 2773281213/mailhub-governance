@@ -345,4 +345,64 @@ class DetailViewModelTest {
         assertTrue(viewModel.state.value.decisionsExpanded)
         assertEquals(UnsupportedServerFeatureText, viewModel.state.value.decisionsError)
     }
+
+    @Test
+    fun reopeningSameMessageAfterDeleteOrExternalUpdateReloadsFreshState() = runTest(dispatcher) {
+        var currentDetail = plainDetail().copy(unread = 1)
+        val gateway = object : DetailGateway by FakeDetailGateway(currentDetail) {
+            val loadedIds = mutableListOf<Pair<Long, Boolean>>()
+            var decisionsCount = 0
+
+            override suspend fun message(id: Long, markRead: Boolean): Result<MessageDetail> {
+                loadedIds += id to markRead
+                return Result.success(currentDetail)
+            }
+
+            override suspend fun batch(request: BatchRequest): Result<BatchResult> =
+                Result.success(BatchResult(ok = true, count = request.ids.size))
+
+            override suspend fun decisions(id: Long): Result<MessageDecisions> {
+                decisionsCount++
+                return Result.success(
+                    MessageDecisions(
+                        messageId = id,
+                        current = DecisionCurrent(id = id, category = currentDetail.category),
+                        decisions = sampleDecisions(),
+                    ),
+                )
+            }
+        }
+        val viewModel = DetailViewModel(gateway)
+
+        // 第一次打开并删除：deleted 置位后由页面层清除；随后从回收站恢复并再次打开同一 id
+        viewModel.onEnter(91)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.markedRead)
+        viewModel.clearMarkedRead()
+        assertFalse(viewModel.state.value.markedRead)
+
+        viewModel.onEvent(DetailEvent.RequestDelete)
+        viewModel.onEvent(DetailEvent.ConfirmDelete)
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.deleted)
+
+        // 模拟外部已恢复并改了分类，再次进入同一 messageId：deleted 必须清零且重新发请求拉最新详情
+        currentDetail = currentDetail.copy(category = "重要", displayCategory = "重要", unread = 1)
+        viewModel.onEnter(91)
+        assertFalse("重新进入同一邮件时旧 deleted 信号必须清除", viewModel.state.value.deleted)
+        advanceUntilIdle()
+        assertEquals(listOf(91L to true, 91L to true), gateway.loadedIds)
+        assertEquals("重要", viewModel.state.value.message?.category)
+
+        // 展开裁决轨迹后再提交改分类：展开中的裁决轨迹必须自动重拉刷新
+        viewModel.onEvent(DetailEvent.ToggleDecisions)
+        advanceUntilIdle()
+        assertEquals(1, gateway.decisionsCount)
+
+        viewModel.onEvent(DetailEvent.ToggleCategoryEditor)
+        viewModel.onEvent(DetailEvent.SelectCategory("订阅"))
+        viewModel.onEvent(DetailEvent.SubmitCategory)
+        advanceUntilIdle()
+        assertEquals("展开状态下改分类应自动刷新裁决轨迹", 2, gateway.decisionsCount)
+    }
 }

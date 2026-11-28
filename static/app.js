@@ -891,7 +891,7 @@ function mailRowHtml(m, opts = {}) {
   const riskPill = m.risk_level === "high" ? `<span class="badge risk-high">高危</span>`
     : m.risk_level === "medium" ? `<span class="badge risk-medium">中危</span>` : "";
   return `
-  <div class="mail-row ${m.unread ? "unread" : ""}" data-id="${m.id}">
+  <div class="mail-row ${m.unread ? "unread" : ""}" data-id="${m.id}" tabindex="0">
     ${selectable ? `<input type="checkbox" class="m-check sel-row" data-id="${m.id}" aria-label="选择这封邮件">` : ""}
     <span class="acc-dot" style="background:${esc(m.account_color || "#1a73e8")}" title="${esc(m.account_name || "")}"></span>
     <span class="m-sender ${sender.warn ? "spoofed" : ""}" title="${esc(sender.title)}">${sender.warn ? "⚠ " : ""}${esc(sender.text)}</span>
@@ -910,6 +910,12 @@ function mailRowHtml(m, opts = {}) {
 function bindMailRows(root) {
   $$(".mail-row", root).forEach(row => {
     row.addEventListener("click", () => openMail(+row.dataset.id));
+    row.addEventListener("keydown", ev => {
+      if (ev.target === row && (ev.key === "Enter" || ev.key === " ")) {
+        ev.preventDefault();
+        openMail(+row.dataset.id);
+      }
+    });
   });
   $$(".m-otp", root).forEach(o => o.addEventListener("click", ev => {
     ev.stopPropagation(); copyText(o.dataset.otp);
@@ -1207,7 +1213,12 @@ function renderEvidenceChips(ev) {
 async function openMail(id) {
   const drawer = $("#drawer"), mask = $("#drawer-mask");
   const wasHidden = drawer.classList.contains("hidden");
-  if (wasHidden) lastDrawerOpener = document.activeElement;
+  if (wasHidden) {
+    const active = document.activeElement;
+    const fallbackOpener = $(`.mail-row[data-id="${id}"], [data-open="${id}"], [data-otp-open="${id}"]`);
+    lastDrawerOpener = (active && active !== document.body && active !== document.documentElement)
+      ? active : fallbackOpener;
+  }
   let m;
   try { m = await api(`/messages/${id}`); } catch (e) { toast(e.message, true); return; }
   if (m.unread) {
@@ -1527,6 +1538,12 @@ async function accountModal(acc = null) {
   catch (e) { toast(e.message, true); return; }
   META.providers = providers;
 
+  const canSwitchEditCustom = editing && acc.auth_type !== "oauth";
+  const detectedEditProvider = editing ? detectAccountProvider(acc.email, providers) : "";
+  const editProviderKeys = canSwitchEditCustom
+    ? [...new Set([acc.provider, detectedEditProvider, "custom"].filter(k => providers[k]))]
+    : [acc?.provider].filter(Boolean);
+
   openModal(`
     <h3>${editing ? "编辑账户" : "添加邮箱账户"}</h3>
     ${editing ? "" : `<div class="account-onboard-note">输入邮箱即可自动匹配服务商和可用的登录方式。</div>`}
@@ -1534,9 +1551,9 @@ async function accountModal(acc = null) {
       <input id="ac-email" type="email" value="${esc(acc?.email || "")}" placeholder="you@example.com"
         autocomplete="email" ${editing ? "disabled" : ""}></label>
     <label class="field"><span>邮箱服务商</span>
-      <select id="ac-provider" ${editing ? "disabled" : ""}>
+      <select id="ac-provider" ${editing && editProviderKeys.length <= 1 ? "disabled" : ""}>
         ${editing ? "" : '<option value="auto" selected>自动识别（推荐）</option>'}
-        ${Object.entries(providers).map(([k, p]) =>
+        ${(editing ? editProviderKeys.map(k => [k, providers[k]]) : Object.entries(providers)).map(([k, p]) =>
           `<option value="${esc(k)}" ${acc?.provider === k ? "selected" : ""}>${esc(p.label)}</option>`).join("")}
       </select></label>
     <div class="provider-detected" id="ac-detected"></div>
@@ -1557,9 +1574,17 @@ async function accountModal(acc = null) {
 
   let current = { provider: "", method: "" };
   const providerKey = () => {
-    if (editing) return acc.provider;
-    const choice = $("#ac-provider").value;
+    const sel = $("#ac-provider");
+    if (editing) return sel && !sel.disabled ? sel.value : acc.provider;
+    const choice = sel.value;
     return choice === "auto" ? detectAccountProvider($("#ac-email").value, providers) : choice;
+  };
+  const readImapPort = (inputEl, fallback = 993) => {
+    if (!inputEl) return fallback;
+    const raw = inputEl.value.trim();
+    if (raw === "") return fallback;
+    const num = Number(raw);
+    return Number.isInteger(num) && num >= 1 && num <= 65535 ? num : NaN;
   };
   const commonFields = () => ({
     name: $("#ac-name").value.trim(),
@@ -1658,12 +1683,15 @@ async function accountModal(acc = null) {
   async function addSecretAccount(ev) {
     const email = $("#ac-email").value.trim();
     if (!email.includes("@")) { setStatus('<div class="err">请填写完整邮箱地址</div>'); return; }
+    const port = readImapPort($("#ac-port"), 993);
+    if (Number.isNaN(port)) { setStatus('<div class="err">IMAP 端口超出范围，请填写 1-65535 之间的端口</div>'); return; }
     const body = {
       provider: providerKey(), email, ...commonFields(),
       secret: $("#ac-secret").value,
       imap_host: $("#ac-host")?.value.trim() || "",
-      imap_port: +($("#ac-port")?.value || 993),
+      imap_port: port,
     };
+    if (body.provider === "custom" && !body.imap_host) { setStatus('<div class="err">请填写 IMAP 服务器地址</div>'); return; }
     if (!body.secret) { setStatus('<div class="err">请填写授权码或密码</div>'); return; }
     ev.target.disabled = true; ev.target.textContent = "正在测试连接…";
     try {
@@ -1678,17 +1706,30 @@ async function accountModal(acc = null) {
   paint(true);
   if (!editing) {
     $("#ac-email").addEventListener("input", () => { if ($("#ac-provider").value === "auto") paint(); });
+  }
+  if (!$("#ac-provider").disabled) {
     $("#ac-provider").addEventListener("change", () => paint(true));
   }
   $("#ac-cancel").addEventListener("click", closeModal);
   $("#ac-save")?.addEventListener("click", async ev => {
+    const chosenProvider = providerKey();
+    const isCustom = chosenProvider === "custom";
+    const port = isCustom ? readImapPort($("#ac-port"), acc.imap_port || 993) : (providers[chosenProvider]?.port || acc.imap_port || 993);
+    if (Number.isNaN(port)) { setStatus('<div class="err">IMAP 端口超出范围，请填写 1-65535 之间的端口</div>'); return; }
+    const host = isCustom ? ($("#ac-host")?.value.trim() || "") : (providers[chosenProvider]?.host || acc.imap_host);
+    if (isCustom && !host) { setStatus('<div class="err">请填写 IMAP 服务器地址</div>'); return; }
     const body = {
-      provider: acc.provider, email: acc.email, ...commonFields(),
+      provider: chosenProvider, email: acc.email, ...commonFields(),
       secret: $("#ac-secret")?.value || "",
-      imap_host: $("#ac-host")?.value.trim() || acc.imap_host,
-      imap_port: +($("#ac-port")?.value || acc.imap_port || 993),
+      imap_host: host,
+      imap_port: port,
       enabled: $("#ac-enabled").checked,
     };
+    const changedLogin = body.provider !== acc.provider || body.imap_host !== acc.imap_host || body.imap_port !== acc.imap_port;
+    if (changedLogin && !body.secret) {
+      setStatus('<div class="err">修改邮箱服务商或 IMAP 服务器信息时必须重新填写凭据</div>');
+      return;
+    }
     ev.target.disabled = true; ev.target.textContent = body.secret ? "正在测试连接…" : "保存中…";
     try {
       await api(`/accounts/${acc.id}`, { method: "PUT", body });

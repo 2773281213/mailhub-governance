@@ -157,6 +157,12 @@ class AddAccountViewModel(
         }
     }
 
+    private fun parseCustomPort(raw: String): Int? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return DefaultImapPort
+        return trimmed.toIntOrNull()?.takeIf { it in 1..65535 }
+    }
+
     private fun continueEmail() {
         val current = _state.value
         val email = current.email.trim()
@@ -167,6 +173,8 @@ class AddAccountViewModel(
                 _state.update { it.copy(error = "邮箱地址格式不正确") }
             target.isCustom && current.imapHost.isBlank() ->
                 _state.update { it.copy(error = "请填写 IMAP 服务器地址") }
+            target.isCustom && parseCustomPort(current.imapPort) == null ->
+                _state.update { it.copy(error = "请填写 1-65535 之间的端口") }
 
             else -> _state.update {
                 it.copy(
@@ -218,16 +226,17 @@ class AddAccountViewModel(
             _state.update { it.copy(error = "请填写$label") }
             return
         }
+        val port = if (target.isCustom) parseCustomPort(current.imapPort) else DefaultImapPort
+        if (port == null) {
+            _state.update { it.copy(error = "请填写 1-65535 之间的端口") }
+            return
+        }
         val body = AccountBody(
             provider = target.providerKey,
             email = email,
             secret = secret,
             imapHost = if (target.isCustom) current.imapHost.trim() else "",
-            imapPort = if (target.isCustom) {
-                current.imapPort.trim().toIntOrNull() ?: DefaultImapPort
-            } else {
-                DefaultImapPort
-            },
+            imapPort = port,
         )
         _state.update { it.copy(submitting = true, error = null) }
         viewModelScope.launch {

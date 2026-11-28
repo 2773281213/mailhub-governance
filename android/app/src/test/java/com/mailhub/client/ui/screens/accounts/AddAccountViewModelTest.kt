@@ -542,4 +542,36 @@ class AddAccountViewModelTest {
         assertEquals("imappro.corp.example", body.imapHost)
         assertEquals(993, body.imapPort)
     }
+
+    @Test
+    fun customPortValidationBlocksInvalidValuesInStepOneAndAllowsBlankDefault() = runTest(dispatcher) {
+        val gateway = FakeAddAccountGateway()
+        val viewModel = AddAccountViewModel(
+            gateway = gateway,
+            bus = OAuthReturnBus(),
+            openUrl = {},
+            copyText = {},
+        )
+        viewModel.onEnter()
+        advanceUntilIdle()
+        viewModel.onEvent(AddAccountEvent.EmailChanged("ops@studio.example"))
+        viewModel.onEvent(AddAccountEvent.HostChanged("imap.studio.example"))
+
+        for (badPort in listOf("abc", "0", "-5", "70000")) {
+            viewModel.onEvent(AddAccountEvent.PortChanged(badPort))
+            viewModel.onEvent(AddAccountEvent.ContinueEmail)
+            assertEquals("badPort=$badPort", AddStep.Email, viewModel.state.value.step)
+            assertEquals("请填写 1-65535 之间的端口", viewModel.state.value.error)
+        }
+
+        // 留空时默认回退到 993
+        viewModel.onEvent(AddAccountEvent.PortChanged("   "))
+        viewModel.onEvent(AddAccountEvent.ContinueEmail)
+        assertEquals(AddStep.Method, viewModel.state.value.step)
+        viewModel.onEvent(AddAccountEvent.SelectMethod(0))
+        viewModel.onEvent(AddAccountEvent.SecretChanged("pw"))
+        viewModel.onEvent(AddAccountEvent.SubmitSecret)
+        advanceUntilIdle()
+        assertEquals(993, gateway.accountBodies.single().imapPort)
+    }
 }

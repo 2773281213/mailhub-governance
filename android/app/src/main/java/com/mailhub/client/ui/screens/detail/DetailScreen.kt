@@ -569,13 +569,22 @@ fun DetailScreenHost(
         viewModel.onEnter(messageId)
     }
     LaunchedEffect(state.markedRead) {
-        if (state.markedRead) onMarkedRead(messageId)
+        if (state.markedRead) {
+            onMarkedRead(messageId)
+            viewModel.clearMarkedRead()
+        }
     }
     LaunchedEffect(state.markedUnread) {
-        if (state.markedUnread) onMarkedUnread(messageId)
+        if (state.markedUnread) {
+            onMarkedUnread(messageId)
+            viewModel.clearMarkedUnread()
+        }
     }
     LaunchedEffect(state.deleted) {
-        if (state.deleted) onDeleted(messageId)
+        if (state.deleted) {
+            viewModel.clearDeleted()
+            onDeleted(messageId)
+        }
     }
     LaunchedEffect(state.categoryUpdated) {
         val updated = state.categoryUpdated ?: return@LaunchedEffect

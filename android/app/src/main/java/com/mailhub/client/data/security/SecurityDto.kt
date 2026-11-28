@@ -75,6 +75,7 @@ data class AuditEntry(
 data class UndoResult(
     val ok: Boolean = false,
     val restored: Int = 0,
+    @SerialName("rule_note") val ruleNote: String = "",
 )
 
 /** GET /api/sessions 的返回。 */

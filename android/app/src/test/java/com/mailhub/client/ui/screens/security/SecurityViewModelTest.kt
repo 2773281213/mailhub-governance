@@ -47,6 +47,7 @@ class SecurityViewModelTest {
 
     private class FakeSecurityGateway : SecurityGateway {
 
+        var reviewItems: List<ReviewItem> = ReviewFixture
         var trashItems: List<TrashItem> = TrashFixture
         var auditPages: MutableMap<Int, AuditPage> = mutableMapOf(0 to AuditPage(total = 4, items = AuditFixture))
         var devicesList: List<DeviceSession> = DevicesFixture
@@ -63,7 +64,11 @@ class SecurityViewModelTest {
         var revokeAllCalls = 0
         val replaced = mutableListOf<Triple<String, String, Double>>()
 
-        override suspend fun review(): Result<List<ReviewItem>> = Result.success(ReviewFixture)
+        var reviewCalls = 0
+        override suspend fun review(): Result<List<ReviewItem>> {
+            reviewCalls++
+            return Result.success(reviewItems)
+        }
 
         override suspend fun trash(): Result<List<TrashItem>> = Result.success(trashItems)
 
@@ -140,18 +145,28 @@ class SecurityViewModelTest {
 
     @Test
     fun undoRefreshesAuditAndTrash() = runTest(dispatcher) {
-        val gateway = FakeSecurityGateway()
+        val gateway = FakeSecurityGateway().apply {
+            undoResult = Result.success(
+                UndoResult(ok = true, restored = 3, ruleNote = "关联规则 #2 此后已被编辑，予以保留"),
+            )
+        }
         val viewModel = loaded(gateway)
         gateway.trashItems = TrashFixture + TrashItem(id = 24, subject = "撤销后回来的邮件")
+        gateway.reviewItems = ReviewFixture + ReviewItem(id = 25, subject = "恢复回风险观察的邮件")
 
         viewModel.onEvent(SecurityEvent.Undo(105))
         advanceUntilIdle()
 
         assertEquals(listOf(105L), gateway.undos)
-        assertEquals("已撤销，恢复 3 封", viewModel.state.value.notices[SecuritySection.Audit])
-        // 进入时拉一次，撤销后再拉一次
+        assertEquals(
+            "已撤销，恢复 3 封（关联规则 #2 此后已被编辑，予以保留）",
+            viewModel.state.value.notices[SecuritySection.Audit],
+        )
+        // 进入时拉一次，撤销后再拉一次（Audit / Trash / Review 均刷新）
         assertEquals(listOf(0, 0), gateway.auditOffsets)
+        assertEquals(2, gateway.reviewCalls)
         assertEquals(4, viewModel.state.value.trash.valueOrNull()?.size)
+        assertEquals(ReviewFixture.size + 1, viewModel.state.value.review.valueOrNull()?.size)
     }
 
     @Test

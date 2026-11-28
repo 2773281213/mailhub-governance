@@ -786,6 +786,66 @@
    "args": {
     "body": {
      "color": "#38bdf8",
+     "email": "port3@example.com",
+     "enabled": true,
+     "imap_host": "imap.example",
+     "imap_port": 70000,
+     "name": "",
+     "poll_interval": 300,
+     "provider": "custom",
+     "secret": "p"
+    },
+    "method": "POST",
+    "path": "/api/accounts",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": "IMAP 端口超出范围，请填写 1-65535 之间的端口"
+    },
+    "status": 400
+   },
+   "fn": "request",
+   "id": "account_create_port_out_of_range_high"
+  },
+  {
+   "args": {
+    "body": {
+     "color": "#38bdf8",
+     "email": "port4@example.com",
+     "enabled": true,
+     "imap_host": "imap.example",
+     "imap_port": -1,
+     "name": "",
+     "poll_interval": 300,
+     "provider": "custom",
+     "secret": "p"
+    },
+    "method": "POST",
+    "path": "/api/accounts",
+    "stubs": {}
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": "IMAP 端口超出范围，请填写 1-65535 之间的端口"
+    },
+    "status": 400
+   },
+   "fn": "request",
+   "id": "account_create_port_out_of_range_neg"
+  },
+  {
+   "args": {
+    "body": {
+     "color": "#38bdf8",
      "email": "bool@example.com",
      "enabled": "maybe",
      "imap_host": "imap.example",
