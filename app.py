@@ -37,6 +37,7 @@ import providers
 import rules as rules_mod
 import settings_schema
 import sync
+import unsubscribe
 from db import (audit, get_conn, get_setting, init_db, remove_external_api_settings,
                 set_setting)
 import db
@@ -982,6 +983,122 @@ async def set_bill_tier(msg_id: int, body: BillTierBody):
     audit("bill_tier", actor="user", tier="A", target_ids=[msg_id],
           reason=f"设为{body.tier}账单" + ("，同类邮件以后都按此等级" if body.similar else ""))
     return {"ok": True, "tier": body.tier, "similar_updated": similar}
+
+
+class UnsubscribeBody(BaseModel):
+    confirmed: bool = False        # C 类对外不可逆动作，需前端显式二次确认
+
+
+@app.post("/api/messages/{msg_id}/unsubscribe")
+async def unsubscribe_message(msg_id: int, body: UnsubscribeBody):
+    """按 RFC 8058 向发件方提交安全一键退订 POST 请求（单封确认、固定公网 IP 直连）。"""
+    conn = get_conn()
+    row = conn.execute(
+        """SELECT id, category, importance, has_attach, risk_level,
+                  unsubscribe, unsubscribe_kind, unsubscribe_target, unsubscribed_ts
+           FROM messages WHERE id=? AND deleted_ts=0""",
+        (msg_id,),
+    ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="邮件不存在")
+
+    target_url = row["unsubscribe_target"] or ""
+    host = unsubscribe.extract_ascii_host(target_url)
+    done_ts = float(row["unsubscribed_ts"] or 0)
+    if done_ts > 0:
+        return {
+            "ok": True,
+            "id": msg_id,
+            "already_unsubscribed": True,
+            "unsubscribed_ts": done_ts,
+            "host": host,
+        }
+
+    if (row["unsubscribe_kind"] or "") != "one_click":
+        raise HTTPException(status_code=400, detail="该邮件不支持一键退订")
+
+    if (row["risk_level"] or "") in ("medium", "high") or row["category"] == "可疑":
+        reason = "安全策略拦截：中高风险或可疑邮件禁止自动退订"
+        audit("unsubscribe", actor="user", tier="C", target_ids=[msg_id],
+              allowed=False, reversible=False, reason=reason)
+        raise HTTPException(status_code=403, detail=reason)
+
+    if not host:
+        raise HTTPException(status_code=400, detail="退订地址无效")
+
+    allowed, tier, _ = policy.evaluate(
+        "unsubscribe", dict(row), actor="user", confirmed=body.confirmed,
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "confirm_required",
+                "message": "一键退订属于对外不可逆动作，请先确认",
+            },
+        )
+
+    verdict = unsubscribe.throttle.begin(msg_id)
+    if not verdict.allowed:
+        if verdict.in_progress:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "in_progress",
+                    "message": verdict.reason,
+                },
+            )
+        raise HTTPException(
+            status_code=429,
+            detail=verdict.reason,
+            headers={"Retry-After": str(verdict.retry_after)},
+        )
+
+    record_cooldown = False
+    try:
+        result = await asyncio.to_thread(unsubscribe.execute_one_click, target_url)
+    except unsubscribe.UnsubscribeInvalidUrlError:
+        raise HTTPException(status_code=400, detail="退订地址无效") from None
+    except unsubscribe.UnsubscribeBlockedError:
+        reason = f"安全策略拦截：退订域名 {host} 解析到非公网地址"
+        audit("unsubscribe", actor="user", tier=tier, target_ids=[msg_id],
+              allowed=False, reversible=False, reason=reason)
+        raise HTTPException(status_code=403, detail=reason) from None
+    except unsubscribe.UnsubscribeTimeoutError:
+        record_cooldown = True
+        reason = f"向 {host} 发送一键退订超时"
+        audit("unsubscribe", actor="user", tier=tier, target_ids=[msg_id],
+              allowed=True, reversible=False, reason=reason)
+        raise HTTPException(status_code=504, detail=reason) from None
+    except unsubscribe.UnsubscribeUpstreamError as exc:
+        record_cooldown = True
+        reason = f"向 {host} 发送一键退订失败：{exc.reason}"
+        audit("unsubscribe", actor="user", tier=tier, target_ids=[msg_id],
+              allowed=True, reversible=False, reason=reason)
+        raise HTTPException(status_code=502, detail=reason) from None
+    finally:
+        unsubscribe.throttle.finish(msg_id, record_cooldown=record_cooldown)
+
+    now_ts = time.time()
+    conn = get_conn()
+    conn.execute("UPDATE messages SET unsubscribed_ts=? WHERE id=?", (now_ts, msg_id))
+    conn.commit()
+    audit(
+        "unsubscribe",
+        actor="user",
+        tier=tier,
+        target_ids=[msg_id],
+        allowed=True,
+        reversible=False,
+        reason=f"已向 {result.host} 发送 RFC 8058 一键退订请求（HTTP {result.status_code}）",
+    )
+    return {
+        "ok": True,
+        "id": msg_id,
+        "already_unsubscribed": False,
+        "unsubscribed_ts": now_ts,
+        "host": result.host,
+    }
 
 
 class CategoryUpdateBody(BaseModel):

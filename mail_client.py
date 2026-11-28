@@ -8,6 +8,7 @@ import re
 import time
 
 import providers
+import unsubscribe as unsubscribe_mod
 
 
 # imaplib 默认不认识 ID 命令（RFC 2971），163 不发 ID 会拒绝收信（Unsafe Login）
@@ -183,9 +184,12 @@ def parse_message(raw_bytes: bytes) -> dict:
 
     body_text = tidy_body(readable_body(body_text, body_html))
     snippet = make_snippet(body_text)
+    msg_id = (msg.get("Message-ID") or "").strip()
+    unsub_vals, unsub_post_vals = unsubscribe_mod.extract_unsubscribe_raw_headers(raw_bytes)
+    unsub_kind, unsub_target = unsubscribe_mod.parse_unsubscribe_headers(unsub_vals, unsub_post_vals)
 
     return {
-        "msg_id": (msg.get("Message-ID") or "").strip(),
+        "msg_id": msg_id,
         "subject": subject,
         "sender_name": name,
         "sender_addr": addr.lower(),
@@ -198,6 +202,8 @@ def parse_message(raw_bytes: bytes) -> dict:
         "body_html": body_html[:300000],
         "has_attach": has_attach,
         "unsubscribe": 1 if msg.get("List-Unsubscribe") else 0,
+        "unsubscribe_kind": unsub_kind,
+        "unsubscribe_target": unsub_target,
         "header_signals": header_signals(msg),
         # 只取最上面一条：它由收件服务器写入；更靠下的同名头可能是发件人伪造的
         "auth_results": str((msg.get_all("Authentication-Results") or [""])[0])[:2000],
@@ -220,6 +226,8 @@ def unparsable_message() -> dict:
         "body_html": "",
         "has_attach": 0,
         "unsubscribe": 0,
+        "unsubscribe_kind": "",
+        "unsubscribe_target": "",
         "header_signals": {},
         "auth_results": "",
     }

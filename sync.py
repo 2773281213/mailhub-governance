@@ -426,14 +426,15 @@ def sync_account(acc_id: int) -> int:
                             """INSERT OR IGNORE INTO messages
                                (account_id, uid, msg_id, subject, sender_name, sender_addr, to_addr,
                                 date_ts, snippet, body_text, body_html, category, otp_code, unread,
-                                has_attach, unsubscribe, created_ts, risk_level, risk_reasons,
-                                needs_review, confidence, header_signals, template_key,
-                                body_truncated)
-                               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                has_attach, unsubscribe, unsubscribe_kind, unsubscribe_target,
+                                created_ts, risk_level, risk_reasons, needs_review, confidence,
+                                header_signals, template_key, body_truncated)
+                               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             (acc_id, m["uid"], m["msg_id"], m["subject"], m["sender_name"],
                              m["sender_addr"], m.get("to_addr", ""), m["date_ts"], m["snippet"],
                              m["body_text"], m["body_html"], cat, otp, m["unread"], m["has_attach"],
-                             m["unsubscribe"], time.time(), scan["risk"],
+                             m["unsubscribe"], m.get("unsubscribe_kind", ""),
+                             m.get("unsubscribe_target", ""), time.time(), scan["risk"],
                              " · ".join(scan["reasons"])[:500], 0, confidence,
                              json.dumps(signals, sort_keys=True),
                              billing.template_key(m["sender_addr"], m["subject"]),
