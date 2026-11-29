@@ -1005,6 +1005,14 @@ async def unsubscribe_message(msg_id: int, body: UnsubscribeBody):
     target_url = row["unsubscribe_target"] or ""
     host = unsubscribe.extract_ascii_host(target_url)
     done_ts = float(row["unsubscribed_ts"] or 0)
+    if unsubscribe.throttle.is_in_progress(msg_id):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "in_progress",
+                "message": "该邮件正在执行退订请求，请勿重复提交",
+            },
+        )
     if done_ts > 0:
         return {
             "ok": True,
@@ -1055,8 +1063,10 @@ async def unsubscribe_message(msg_id: int, body: UnsubscribeBody):
         )
 
     record_cooldown = False
+    transport_succeeded = False
     try:
         result = await asyncio.to_thread(unsubscribe.execute_one_click, target_url)
+        transport_succeeded = True
     except unsubscribe.UnsubscribeInvalidUrlError:
         raise HTTPException(status_code=400, detail="退订地址无效") from None
     except unsubscribe.UnsubscribeBlockedError:
@@ -1077,21 +1087,26 @@ async def unsubscribe_message(msg_id: int, body: UnsubscribeBody):
               allowed=True, reversible=False, reason=reason)
         raise HTTPException(status_code=502, detail=reason) from None
     finally:
-        unsubscribe.throttle.finish(msg_id, record_cooldown=record_cooldown)
+        if not transport_succeeded:
+            unsubscribe.throttle.finish(msg_id, record_cooldown=record_cooldown)
 
     now_ts = time.time()
-    conn = get_conn()
-    conn.execute("UPDATE messages SET unsubscribed_ts=? WHERE id=?", (now_ts, msg_id))
-    conn.commit()
-    audit(
-        "unsubscribe",
-        actor="user",
-        tier=tier,
-        target_ids=[msg_id],
-        allowed=True,
-        reversible=False,
-        reason=f"已向 {result.host} 发送 RFC 8058 一键退订请求（HTTP {result.status_code}）",
-    )
+    try:
+        conn = get_conn()
+        conn.execute("UPDATE messages SET unsubscribed_ts=? WHERE id=?", (now_ts, msg_id))
+        conn.commit()
+        audit(
+            "unsubscribe",
+            actor="user",
+            tier=tier,
+            target_ids=[msg_id],
+            allowed=True,
+            reversible=False,
+            reason=f"已向 {result.host} 发送 RFC 8058 一键退订请求（HTTP {result.status_code}）",
+        )
+    finally:
+        # 保持 in-flight 到幂等标记与审计落库，避免网络完成和写库之间再次发出 POST。
+        unsubscribe.throttle.finish(msg_id, record_cooldown=False)
     return {
         "ok": True,
         "id": msg_id,

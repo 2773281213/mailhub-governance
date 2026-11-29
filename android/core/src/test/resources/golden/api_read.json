@@ -5380,12 +5380,82 @@
      "to_addr": "me@example",
      "uid": 101,
      "unread": 1,
-     "unsubscribe": 0
+     "unsubscribe": 0,
+     "unsubscribe_kind": "",
+     "unsubscribe_target": "",
+     "unsubscribed_ts": 0.0
     },
     "status": 200
    },
    "fn": "request",
    "id": "message_preview"
+  },
+  {
+   "args": {
+    "method": "GET",
+    "path": "/api/messages/2",
+    "query": {
+     "mark_read": "false"
+    }
+   },
+   "expected": {
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "account_color": "#38bdf8",
+     "account_id": 1,
+     "account_name": "工作邮箱",
+     "ai_done": 1,
+     "ai_reason": "",
+     "ai_retry_count": 0,
+     "ai_retry_ts": 0.0,
+     "alert_ts": 0.0,
+     "bill_facets": "{}",
+     "bill_tier": "",
+     "bill_tier_locked": 0,
+     "body_html": "",
+     "body_text": "",
+     "body_truncated": 0,
+     "category": "订阅",
+     "confidence": 0.0,
+     "created_ts": 1792296000.0,
+     "date_ts": 1792458000.0,
+     "deleted_ts": 0.0,
+     "flag_push": 0,
+     "governance_action": "label_only",
+     "governance_ministry": "礼部",
+     "governance_reason": "本地规则分类",
+     "governance_source": "rule",
+     "governance_ts": 1792425600.0,
+     "governance_version": "mailhub-three-six-v2",
+     "has_attach": 0,
+     "header_signals": "{}",
+     "id": 2,
+     "importance": 0,
+     "msg_id": "",
+     "needs_review": 0,
+     "otp_code": "",
+     "risk_level": "none",
+     "risk_reasons": "",
+     "sender_addr": "deals@shop.example",
+     "sender_name": "好物商店",
+     "snippet": "全场五折",
+     "subject": "限时折扣 50% off",
+     "summary": "",
+     "template_key": "",
+     "to_addr": "me@example",
+     "uid": 102,
+     "unread": 1,
+     "unsubscribe": 1,
+     "unsubscribe_kind": "one_click",
+     "unsubscribe_target": "https://list.shop.example/unsub?token=read-seed",
+     "unsubscribed_ts": 0.0
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "message_unsubscribe_fields"
   },
   {
    "args": {
@@ -5442,7 +5512,10 @@
      "to_addr": "me@example",
      "uid": 101,
      "unread": 1,
-     "unsubscribe": 0
+     "unsubscribe": 0,
+     "unsubscribe_kind": "",
+     "unsubscribe_target": "",
+     "unsubscribed_ts": 0.0
     },
     "status": 200
    },
@@ -5504,7 +5577,10 @@
      "to_addr": "me@example",
      "uid": 101,
      "unread": 0,
-     "unsubscribe": 0
+     "unsubscribe": 0,
+     "unsubscribe_kind": "",
+     "unsubscribe_target": "",
+     "unsubscribed_ts": 0.0
     },
     "status": 200
    },
@@ -7150,7 +7226,10 @@
      "to_addr": "me@example",
      "uid": 102,
      "unread": 1,
-     "unsubscribe": 0
+     "unsubscribe": 1,
+     "unsubscribe_kind": "one_click",
+     "unsubscribe_target": "https://list.shop.example/unsub?token=read-seed",
+     "unsubscribed_ts": 0.0
     },
     "status": 200
    },
@@ -7214,7 +7293,10 @@
      "to_addr": "me@example",
      "uid": 103,
      "unread": 1,
-     "unsubscribe": 0
+     "unsubscribe": 0,
+     "unsubscribe_kind": "",
+     "unsubscribe_target": "",
+     "unsubscribed_ts": 0.0
     },
     "status": 200
    },
@@ -7276,7 +7358,10 @@
      "to_addr": "me@example",
      "uid": 102,
      "unread": 0,
-     "unsubscribe": 0
+     "unsubscribe": 1,
+     "unsubscribe_kind": "one_click",
+     "unsubscribe_target": "https://list.shop.example/unsub?token=read-seed",
+     "unsubscribed_ts": 0.0
     },
     "status": 200
    },
@@ -7338,7 +7423,10 @@
      "to_addr": "me@example",
      "uid": 107,
      "unread": 1,
-     "unsubscribe": 0
+     "unsubscribe": 0,
+     "unsubscribe_kind": "",
+     "unsubscribe_target": "",
+     "unsubscribed_ts": 0.0
     },
     "status": 200
    },

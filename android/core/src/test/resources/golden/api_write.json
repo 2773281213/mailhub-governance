@@ -2464,6 +2464,233 @@
    "id": "undo_twice"
   },
   {
+   "args": {
+    "body": {
+     "confirmed": false
+    },
+    "method": "POST",
+    "path": "/api/messages/1/unsubscribe",
+    "stubs": {
+     "unsubscribe": "ok"
+    }
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": {
+      "code": "confirm_required",
+      "message": "一键退订属于对外不可逆动作，请先确认"
+     }
+    },
+    "status": 409
+   },
+   "fn": "request",
+   "id": "unsubscribe_confirm_required"
+  },
+  {
+   "args": {
+    "body": {
+     "confirmed": true
+    },
+    "method": "POST",
+    "path": "/api/messages/1/unsubscribe",
+    "stubs": {
+     "unsubscribe": "ok"
+    }
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "already_unsubscribed": false,
+     "host": "list.work.example",
+     "id": 1,
+     "ok": true,
+     "unsubscribed_ts": 1792468800.0
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "unsubscribe_success"
+  },
+  {
+   "args": {
+    "body": {
+     "confirmed": true
+    },
+    "method": "POST",
+    "path": "/api/messages/1/unsubscribe",
+    "stubs": {
+     "unsubscribe": "ok"
+    }
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "already_unsubscribed": true,
+     "host": "list.work.example",
+     "id": 1,
+     "ok": true,
+     "unsubscribed_ts": 1792468800.0
+    },
+    "status": 200
+   },
+   "fn": "request",
+   "id": "unsubscribe_idempotent"
+  },
+  {
+   "args": {
+    "body": {
+     "confirmed": true
+    },
+    "method": "POST",
+    "path": "/api/messages/2/unsubscribe",
+    "stubs": {
+     "unsubscribe": "ok"
+    }
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": "安全策略拦截：中高风险或可疑邮件禁止自动退订"
+    },
+    "status": 403
+   },
+   "fn": "request",
+   "id": "unsubscribe_risk_forbidden"
+  },
+  {
+   "args": {
+    "body": {
+     "confirmed": true
+    },
+    "method": "POST",
+    "path": "/api/messages/7/unsubscribe",
+    "stubs": {
+     "unsubscribe": "ok"
+    }
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": "该邮件不支持一键退订"
+    },
+    "status": 400
+   },
+   "fn": "request",
+   "id": "unsubscribe_unsupported"
+  },
+  {
+   "args": {
+    "body": {
+     "confirmed": true
+    },
+    "method": "POST",
+    "path": "/api/messages/9/unsubscribe",
+    "stubs": {
+     "unsubscribe": "upstream"
+    }
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": "向 list.upstream.example 发送一键退订失败：HTTP 503"
+    },
+    "status": 502
+   },
+   "fn": "request",
+   "id": "unsubscribe_upstream_failed"
+  },
+  {
+   "args": {
+    "body": {
+     "confirmed": true
+    },
+    "method": "POST",
+    "path": "/api/messages/6/unsubscribe",
+    "stubs": {
+     "unsubscribe": "blocked"
+    }
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": "安全策略拦截：退订域名 list.private.example 解析到非公网地址"
+    },
+    "status": 403
+   },
+   "fn": "request",
+   "id": "unsubscribe_ssrf_blocked"
+  },
+  {
+   "args": {
+    "body": {
+     "confirmed": true
+    },
+    "method": "POST",
+    "path": "/api/messages/6/unsubscribe",
+    "stubs": {
+     "unsubscribe": "timeout"
+    }
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": "向 list.private.example 发送一键退订超时"
+    },
+    "status": 504
+   },
+   "fn": "request",
+   "id": "unsubscribe_timeout"
+  },
+  {
+   "args": {
+    "body": {
+     "confirmed": true
+    },
+    "method": "POST",
+    "path": "/api/messages/9999/unsubscribe",
+    "stubs": {
+     "unsubscribe": "ok"
+    }
+   },
+   "expected": {
+    "calls": [],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "json": {
+     "detail": "邮件不存在"
+    },
+    "status": 404
+   },
+   "fn": "request",
+   "id": "unsubscribe_missing"
+  },
+  {
    "args": {},
    "expected": {
     "accounts": [
@@ -3068,6 +3295,86 @@
       "ts": 1792468800.0,
       "undo_payload": null,
       "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 1,
+      "id": 25,
+      "reason": "已向 list.work.example 发送 RFC 8058 一键退订请求（HTTP 200）",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       1
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 0,
+      "id": 26,
+      "reason": "安全策略拦截：中高风险或可疑邮件禁止自动退订",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 1,
+      "id": 27,
+      "reason": "向 list.upstream.example 发送一键退订失败：HTTP 503",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       9
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 0,
+      "id": 28,
+      "reason": "安全策略拦截：退订域名 list.private.example 解析到非公网地址",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 1,
+      "id": 29,
+      "reason": "向 list.private.example 发送一键退订超时",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
      }
     ],
     "messages": [
@@ -3093,7 +3400,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 11,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.work.example/unsub?token=write-success",
+      "unsubscribed_ts": 1792468800.0
      },
      {
       "account_id": 1,
@@ -3117,7 +3427,10 @@
       "risk_reasons": "发件域名可疑",
       "template_key": "corp.example|订阅周刊第 # 期",
       "uid": 12,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.risky.example/unsub?token=write-risk",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -3141,7 +3454,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 13,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -3165,7 +3481,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 14,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -3198,7 +3517,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 15,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -3222,7 +3544,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 16,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.private.example/unsub?token=write-ssrf-then-timeout",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -3246,7 +3571,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 17,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "https_link",
+      "unsubscribe_target": "https://list.link.example/prefs?token=write-link",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 3,
@@ -3270,7 +3598,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 19,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.upstream.example/unsub?token=write-upstream",
+      "unsubscribed_ts": 0.0
      }
     ],
     "settings": {
@@ -3327,7 +3658,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 25,
+     "audit_id": 30,
      "blocked": [],
      "count": 1,
      "errors": [],
@@ -3362,7 +3693,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 26,
+     "audit_id": 31,
      "blocked": [],
      "count": 1,
      "errors": [],
@@ -3403,7 +3734,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 27,
+     "audit_id": 32,
      "blocked": [],
      "count": 1,
      "errors": [],
@@ -4022,10 +4353,90 @@
       "undone": 0
      },
      {
-      "action": "unread",
+      "action": "unsubscribe",
       "actor": "user",
       "allowed": 1,
       "id": 25,
+      "reason": "已向 list.work.example 发送 RFC 8058 一键退订请求（HTTP 200）",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       1
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 0,
+      "id": 26,
+      "reason": "安全策略拦截：中高风险或可疑邮件禁止自动退订",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 1,
+      "id": 27,
+      "reason": "向 list.upstream.example 发送一键退订失败：HTTP 503",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       9
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 0,
+      "id": 28,
+      "reason": "安全策略拦截：退订域名 list.private.example 解析到非公网地址",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 1,
+      "id": 29,
+      "reason": "向 list.private.example 发送一键退订超时",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unread",
+      "actor": "user",
+      "allowed": 1,
+      "id": 30,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -4045,7 +4456,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 26,
+      "id": 31,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -4065,7 +4476,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 27,
+      "id": 32,
       "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -4101,7 +4512,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 11,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.work.example/unsub?token=write-success",
+      "unsubscribed_ts": 1792468800.0
      },
      {
       "account_id": 1,
@@ -4125,7 +4539,10 @@
       "risk_reasons": "发件域名可疑",
       "template_key": "corp.example|订阅周刊第 # 期",
       "uid": 12,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.risky.example/unsub?token=write-risk",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -4149,7 +4566,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 13,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -4173,7 +4593,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 14,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -4206,7 +4629,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 15,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -4230,7 +4656,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 16,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.private.example/unsub?token=write-ssrf-then-timeout",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -4254,7 +4683,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 17,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "https_link",
+      "unsubscribe_target": "https://list.link.example/prefs?token=write-link",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 3,
@@ -4278,7 +4710,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 19,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.upstream.example/unsub?token=write-upstream",
+      "unsubscribed_ts": 0.0
      }
     ],
     "settings": {
@@ -5626,10 +6061,90 @@
       "undone": 0
      },
      {
-      "action": "unread",
+      "action": "unsubscribe",
       "actor": "user",
       "allowed": 1,
       "id": 25,
+      "reason": "已向 list.work.example 发送 RFC 8058 一键退订请求（HTTP 200）",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       1
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 0,
+      "id": 26,
+      "reason": "安全策略拦截：中高风险或可疑邮件禁止自动退订",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 1,
+      "id": 27,
+      "reason": "向 list.upstream.example 发送一键退订失败：HTTP 503",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       9
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 0,
+      "id": 28,
+      "reason": "安全策略拦截：退订域名 list.private.example 解析到非公网地址",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 1,
+      "id": 29,
+      "reason": "向 list.private.example 发送一键退订超时",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unread",
+      "actor": "user",
+      "allowed": 1,
+      "id": 30,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -5649,7 +6164,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 26,
+      "id": 31,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -5669,7 +6184,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 27,
+      "id": 32,
       "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -5705,7 +6220,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 11,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.work.example/unsub?token=write-success",
+      "unsubscribed_ts": 1792468800.0
      },
      {
       "account_id": 1,
@@ -5729,7 +6247,10 @@
       "risk_reasons": "发件域名可疑",
       "template_key": "corp.example|订阅周刊第 # 期",
       "uid": 12,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.risky.example/unsub?token=write-risk",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -5753,7 +6274,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 13,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -5777,7 +6301,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 14,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -5810,7 +6337,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 15,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -5834,7 +6364,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 16,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.private.example/unsub?token=write-ssrf-then-timeout",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -5858,7 +6391,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 17,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "https_link",
+      "unsubscribe_target": "https://list.link.example/prefs?token=write-link",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 3,
@@ -5882,7 +6418,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 19,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.upstream.example/unsub?token=write-upstream",
+      "unsubscribed_ts": 0.0
      }
     ],
     "settings": {
@@ -6761,10 +7300,90 @@
       "undone": 0
      },
      {
-      "action": "unread",
+      "action": "unsubscribe",
       "actor": "user",
       "allowed": 1,
       "id": 25,
+      "reason": "已向 list.work.example 发送 RFC 8058 一键退订请求（HTTP 200）",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       1
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 0,
+      "id": 26,
+      "reason": "安全策略拦截：中高风险或可疑邮件禁止自动退订",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 1,
+      "id": 27,
+      "reason": "向 list.upstream.example 发送一键退订失败：HTTP 503",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       9
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 0,
+      "id": 28,
+      "reason": "安全策略拦截：退订域名 list.private.example 解析到非公网地址",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 1,
+      "id": 29,
+      "reason": "向 list.private.example 发送一键退订超时",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unread",
+      "actor": "user",
+      "allowed": 1,
+      "id": 30,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -6784,7 +7403,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 26,
+      "id": 31,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -6804,7 +7423,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 27,
+      "id": 32,
       "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -6820,7 +7439,7 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 28,
+      "id": 33,
       "reason": "三省六部自动分拣完成：1 封，自动回退 0 封，可疑 0 封",
       "reversible": 0,
       "target_count": 1,
@@ -6836,7 +7455,7 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 29,
+      "id": 34,
       "reason": "三省六部自动分拣完成：0 封，自动回退 0 封，可疑 0 封",
       "reversible": 0,
       "target_count": 0,
@@ -6850,7 +7469,7 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 30,
+      "id": 35,
       "reason": "三省六部自动分拣完成：5 封，自动回退 0 封，可疑 1 封",
       "reversible": 0,
       "target_count": 5,
@@ -6890,7 +7509,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 11,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.work.example/unsub?token=write-success",
+      "unsubscribed_ts": 1792468800.0
      },
      {
       "account_id": 1,
@@ -6914,7 +7536,10 @@
       "risk_reasons": "发件域名可疑",
       "template_key": "corp.example|订阅周刊第 # 期",
       "uid": 12,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.risky.example/unsub?token=write-risk",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -6938,7 +7563,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 13,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -6962,7 +7590,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 14,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -6995,7 +7626,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 15,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -7019,7 +7653,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 16,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.private.example/unsub?token=write-ssrf-then-timeout",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -7043,7 +7680,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 17,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "https_link",
+      "unsubscribe_target": "https://list.link.example/prefs?token=write-link",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 3,
@@ -7067,7 +7707,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 19,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.upstream.example/unsub?token=write-upstream",
+      "unsubscribed_ts": 0.0
      }
     ],
     "settings": {
@@ -7280,7 +7923,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 32,
+     "audit_id": 37,
      "bill_tier": "",
      "category": "可疑",
      "display_category": "可疑",
@@ -7333,7 +7976,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 33,
+     "audit_id": 38,
      "bill_tier": "",
      "category": "重要",
      "display_category": "重要",
@@ -7363,7 +8006,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 34,
+     "audit_id": 39,
      "bill_tier": "",
      "category": "重要",
      "display_category": "重要",
@@ -7381,7 +8024,7 @@
    "args": {
     "body": null,
     "method": "POST",
-    "path": "/api/audit/34/undo",
+    "path": "/api/audit/39/undo",
     "stubs": {}
    },
    "expected": {
@@ -7414,7 +8057,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 36,
+     "audit_id": 41,
      "bill_tier": "",
      "category": "重要",
      "display_category": "重要",
@@ -7468,7 +8111,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 38,
+     "audit_id": 43,
      "bill_tier": "",
      "category": "通知",
      "display_category": "通知",
@@ -7486,7 +8129,7 @@
    "args": {
     "body": null,
     "method": "POST",
-    "path": "/api/audit/38/undo",
+    "path": "/api/audit/43/undo",
     "stubs": {}
    },
    "expected": {
@@ -7518,7 +8161,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 40,
+     "audit_id": 45,
      "bill_tier": "",
      "category": "订阅",
      "display_category": "订阅",
@@ -7547,7 +8190,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 41,
+     "audit_id": 46,
      "bill_tier": "重要",
      "category": "账单",
      "display_category": "重要账单",
@@ -7565,7 +8208,7 @@
    "args": {
     "body": null,
     "method": "POST",
-    "path": "/api/audit/41/undo",
+    "path": "/api/audit/46/undo",
     "stubs": {}
    },
    "expected": {
@@ -7597,7 +8240,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 43,
+     "audit_id": 48,
      "bill_tier": "重要",
      "category": "账单",
      "display_category": "重要账单",
@@ -8228,7 +8871,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 44,
+     "audit_id": 49,
      "category": "通知",
      "count": 0,
      "ok": true,
@@ -8262,7 +8905,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 45,
+     "audit_id": 50,
      "category": "订阅",
      "count": 2,
      "ok": true,
@@ -8279,7 +8922,7 @@
    "args": {
     "body": null,
     "method": "POST",
-    "path": "/api/audit/45/undo",
+    "path": "/api/audit/50/undo",
     "stubs": {}
    },
    "expected": {
@@ -8315,7 +8958,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 47,
+     "audit_id": 52,
      "category": "账单",
      "count": 1,
      "ok": true,
@@ -8332,7 +8975,7 @@
    "args": {
     "body": null,
     "method": "POST",
-    "path": "/api/audit/47/undo",
+    "path": "/api/audit/52/undo",
     "stubs": {}
    },
    "expected": {
@@ -8369,7 +9012,7 @@
      "content-type": "application/json"
     },
     "json": {
-     "audit_id": 49,
+     "audit_id": 54,
      "category": "重要",
      "count": 1,
      "ok": true,
@@ -8989,10 +9632,90 @@
       "undone": 0
      },
      {
-      "action": "unread",
+      "action": "unsubscribe",
       "actor": "user",
       "allowed": 1,
       "id": 25,
+      "reason": "已向 list.work.example 发送 RFC 8058 一键退订请求（HTTP 200）",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       1
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 0,
+      "id": 26,
+      "reason": "安全策略拦截：中高风险或可疑邮件禁止自动退订",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 1,
+      "id": 27,
+      "reason": "向 list.upstream.example 发送一键退订失败：HTTP 503",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       9
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 0,
+      "id": 28,
+      "reason": "安全策略拦截：退订域名 list.private.example 解析到非公网地址",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 1,
+      "id": 29,
+      "reason": "向 list.private.example 发送一键退订超时",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unread",
+      "actor": "user",
+      "allowed": 1,
+      "id": 30,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -9012,7 +9735,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 26,
+      "id": 31,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -9032,7 +9755,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 27,
+      "id": 32,
       "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -9048,7 +9771,7 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 28,
+      "id": 33,
       "reason": "三省六部自动分拣完成：1 封，自动回退 0 封，可疑 0 封",
       "reversible": 0,
       "target_count": 1,
@@ -9064,7 +9787,7 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 29,
+      "id": 34,
       "reason": "三省六部自动分拣完成：0 封，自动回退 0 封，可疑 0 封",
       "reversible": 0,
       "target_count": 0,
@@ -9078,7 +9801,7 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 30,
+      "id": 35,
       "reason": "三省六部自动分拣完成：5 封，自动回退 0 封，可疑 1 封",
       "reversible": 0,
       "target_count": 5,
@@ -9098,7 +9821,7 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 31,
+      "id": 36,
       "reason": "撤销审计 #5（change_category），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
@@ -9114,7 +9837,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 32,
+      "id": 37,
       "reason": "用户手动修正分类：「通知」→「可疑」",
       "reversible": 1,
       "target_count": 1,
@@ -9148,7 +9871,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 33,
+      "id": 38,
       "reason": "用户手动修正分类：「通知」→「重要」",
       "reversible": 1,
       "target_count": 1,
@@ -9182,7 +9905,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 34,
+      "id": 39,
       "reason": "用户手动修正分类：「可疑」→「重要」（已确认非风险邮件）",
       "reversible": 1,
       "target_count": 1,
@@ -9216,12 +9939,12 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 35,
-      "reason": "撤销审计 #34（change_category），恢复 1 封",
+      "id": 40,
+      "reason": "撤销审计 #39（change_category），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
       "target_ids": [
-       34
+       39
       ],
       "tier": "A",
       "ts": 1792468800.0,
@@ -9232,7 +9955,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 36,
+      "id": 41,
       "reason": "用户手动修正分类：「可疑」→「重要」（已确认非风险邮件）",
       "reversible": 1,
       "target_count": 1,
@@ -9266,7 +9989,7 @@
       "action": "restore",
       "actor": "user",
       "allowed": 1,
-      "id": 37,
+      "id": 42,
       "reason": "从回收站恢复",
       "reversible": 0,
       "target_count": 1,
@@ -9282,7 +10005,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 38,
+      "id": 43,
       "reason": "用户手动修正分类：「账单」→「通知」",
       "reversible": 1,
       "target_count": 1,
@@ -9325,12 +10048,12 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 39,
-      "reason": "撤销审计 #38（change_category），恢复 1 封",
+      "id": 44,
+      "reason": "撤销审计 #43（change_category），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
       "target_ids": [
-       38
+       43
       ],
       "tier": "A",
       "ts": 1792468800.0,
@@ -9341,7 +10064,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 40,
+      "id": 45,
       "reason": "用户手动修正分类：「账单」→「订阅」",
       "reversible": 1,
       "target_count": 1,
@@ -9384,7 +10107,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 41,
+      "id": 46,
       "reason": "用户手动修正分类：「验证码」→「账单」",
       "reversible": 1,
       "target_count": 1,
@@ -9418,12 +10141,12 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 42,
-      "reason": "撤销审计 #41（change_category），恢复 1 封",
+      "id": 47,
+      "reason": "撤销审计 #46（change_category），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
       "target_ids": [
-       41
+       46
       ],
       "tier": "A",
       "ts": 1792468800.0,
@@ -9434,7 +10157,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 43,
+      "id": 48,
       "reason": "用户手动修正分类：「通知」→「账单」",
       "reversible": 1,
       "target_count": 1,
@@ -9468,7 +10191,7 @@
       "action": "batch_category",
       "actor": "user",
       "allowed": 0,
-      "id": 44,
+      "id": 49,
       "reason": "用户批量修正分类为「通知」",
       "reversible": 0,
       "target_count": 0,
@@ -9482,7 +10205,7 @@
       "action": "batch_category",
       "actor": "user",
       "allowed": 1,
-      "id": 45,
+      "id": 50,
       "reason": "用户批量修正分类为「订阅」",
       "reversible": 1,
       "target_count": 2,
@@ -9540,12 +10263,12 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 46,
-      "reason": "撤销审计 #45（batch_category），恢复 2 封",
+      "id": 51,
+      "reason": "撤销审计 #50（batch_category），恢复 2 封",
       "reversible": 0,
       "target_count": 1,
       "target_ids": [
-       45
+       50
       ],
       "tier": "A",
       "ts": 1792468800.0,
@@ -9556,7 +10279,7 @@
       "action": "batch_category",
       "actor": "user",
       "allowed": 1,
-      "id": 47,
+      "id": 52,
       "reason": "用户批量修正分类为「账单」",
       "reversible": 1,
       "target_count": 1,
@@ -9594,12 +10317,12 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 48,
-      "reason": "撤销审计 #47（batch_category），恢复 1 封",
+      "id": 53,
+      "reason": "撤销审计 #52（batch_category），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
       "target_ids": [
-       47
+       52
       ],
       "tier": "A",
       "ts": 1792468800.0,
@@ -9610,7 +10333,7 @@
       "action": "batch_category",
       "actor": "user",
       "allowed": 1,
-      "id": 49,
+      "id": 54,
       "reason": "用户批量修正分类为「重要」",
       "reversible": 1,
       "target_count": 1,
@@ -9668,7 +10391,10 @@
       "risk_reasons": "",
       "template_key": "corp.example|本月账单已出",
       "uid": 11,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.work.example/unsub?token=write-success",
+      "unsubscribed_ts": 1792468800.0
      },
      {
       "account_id": 1,
@@ -9692,7 +10418,10 @@
       "risk_reasons": "",
       "template_key": "corp.example|订阅周刊第 # 期",
       "uid": 12,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.risky.example/unsub?token=write-risk",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -9716,7 +10445,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 13,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -9740,7 +10472,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 14,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -9764,7 +10499,10 @@
       "risk_reasons": "",
       "template_key": "corp.example|外卖订单已完成",
       "uid": 15,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -9788,7 +10526,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 16,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.private.example/unsub?token=write-ssrf-then-timeout",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -9812,7 +10553,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 17,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "https_link",
+      "unsubscribe_target": "https://list.link.example/prefs?token=write-link",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 3,
@@ -9845,7 +10589,10 @@
       "risk_reasons": "",
       "template_key": "example.com|停用账户里的邮件",
       "uid": 19,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.upstream.example/unsub?token=write-upstream",
+      "unsubscribed_ts": 0.0
      }
     ],
     "settings": {
@@ -10524,10 +11271,90 @@
       "undone": 0
      },
      {
-      "action": "unread",
+      "action": "unsubscribe",
       "actor": "user",
       "allowed": 1,
       "id": 25,
+      "reason": "已向 list.work.example 发送 RFC 8058 一键退订请求（HTTP 200）",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       1
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 0,
+      "id": 26,
+      "reason": "安全策略拦截：中高风险或可疑邮件禁止自动退订",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       2
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 1,
+      "id": 27,
+      "reason": "向 list.upstream.example 发送一键退订失败：HTTP 503",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       9
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 0,
+      "id": 28,
+      "reason": "安全策略拦截：退订域名 list.private.example 解析到非公网地址",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unsubscribe",
+      "actor": "user",
+      "allowed": 1,
+      "id": 29,
+      "reason": "向 list.private.example 发送一键退订超时",
+      "reversible": 0,
+      "target_count": 1,
+      "target_ids": [
+       6
+      ],
+      "tier": "C",
+      "ts": 1792468800.0,
+      "undo_payload": null,
+      "undone": 0
+     },
+     {
+      "action": "unread",
+      "actor": "user",
+      "allowed": 1,
+      "id": 30,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -10547,7 +11374,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 26,
+      "id": 31,
       "reason": "用户批量操作",
       "reversible": 1,
       "target_count": 1,
@@ -10567,7 +11394,7 @@
       "action": "read",
       "actor": "user",
       "allowed": 1,
-      "id": 27,
+      "id": 32,
       "reason": "用户批量操作；已同步到邮件服务器，撤销只能恢复本地状态，因此不提供撤销",
       "reversible": 0,
       "target_count": 1,
@@ -10583,7 +11410,7 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 28,
+      "id": 33,
       "reason": "三省六部自动分拣完成：1 封，自动回退 0 封，可疑 0 封",
       "reversible": 0,
       "target_count": 1,
@@ -10599,7 +11426,7 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 29,
+      "id": 34,
       "reason": "三省六部自动分拣完成：0 封，自动回退 0 封，可疑 0 封",
       "reversible": 0,
       "target_count": 0,
@@ -10613,7 +11440,7 @@
       "action": "governance_run",
       "actor": "system",
       "allowed": 1,
-      "id": 30,
+      "id": 35,
       "reason": "三省六部自动分拣完成：5 封，自动回退 0 封，可疑 1 封",
       "reversible": 0,
       "target_count": 5,
@@ -10633,7 +11460,7 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 31,
+      "id": 36,
       "reason": "撤销审计 #5（change_category），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
@@ -10649,7 +11476,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 32,
+      "id": 37,
       "reason": "用户手动修正分类：「通知」→「可疑」",
       "reversible": 1,
       "target_count": 1,
@@ -10683,7 +11510,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 33,
+      "id": 38,
       "reason": "用户手动修正分类：「通知」→「重要」",
       "reversible": 1,
       "target_count": 1,
@@ -10717,7 +11544,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 34,
+      "id": 39,
       "reason": "用户手动修正分类：「可疑」→「重要」（已确认非风险邮件）",
       "reversible": 1,
       "target_count": 1,
@@ -10751,12 +11578,12 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 35,
-      "reason": "撤销审计 #34（change_category），恢复 1 封",
+      "id": 40,
+      "reason": "撤销审计 #39（change_category），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
       "target_ids": [
-       34
+       39
       ],
       "tier": "A",
       "ts": 1792468800.0,
@@ -10767,7 +11594,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 36,
+      "id": 41,
       "reason": "用户手动修正分类：「可疑」→「重要」（已确认非风险邮件）",
       "reversible": 1,
       "target_count": 1,
@@ -10801,7 +11628,7 @@
       "action": "restore",
       "actor": "user",
       "allowed": 1,
-      "id": 37,
+      "id": 42,
       "reason": "从回收站恢复",
       "reversible": 0,
       "target_count": 1,
@@ -10817,7 +11644,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 38,
+      "id": 43,
       "reason": "用户手动修正分类：「账单」→「通知」",
       "reversible": 1,
       "target_count": 1,
@@ -10860,12 +11687,12 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 39,
-      "reason": "撤销审计 #38（change_category），恢复 1 封",
+      "id": 44,
+      "reason": "撤销审计 #43（change_category），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
       "target_ids": [
-       38
+       43
       ],
       "tier": "A",
       "ts": 1792468800.0,
@@ -10876,7 +11703,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 40,
+      "id": 45,
       "reason": "用户手动修正分类：「账单」→「订阅」",
       "reversible": 1,
       "target_count": 1,
@@ -10919,7 +11746,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 41,
+      "id": 46,
       "reason": "用户手动修正分类：「验证码」→「账单」",
       "reversible": 1,
       "target_count": 1,
@@ -10953,12 +11780,12 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 42,
-      "reason": "撤销审计 #41（change_category），恢复 1 封",
+      "id": 47,
+      "reason": "撤销审计 #46（change_category），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
       "target_ids": [
-       41
+       46
       ],
       "tier": "A",
       "ts": 1792468800.0,
@@ -10969,7 +11796,7 @@
       "action": "change_category",
       "actor": "user",
       "allowed": 1,
-      "id": 43,
+      "id": 48,
       "reason": "用户手动修正分类：「通知」→「账单」",
       "reversible": 1,
       "target_count": 1,
@@ -11003,7 +11830,7 @@
       "action": "batch_category",
       "actor": "user",
       "allowed": 0,
-      "id": 44,
+      "id": 49,
       "reason": "用户批量修正分类为「通知」",
       "reversible": 0,
       "target_count": 0,
@@ -11017,7 +11844,7 @@
       "action": "batch_category",
       "actor": "user",
       "allowed": 1,
-      "id": 45,
+      "id": 50,
       "reason": "用户批量修正分类为「订阅」",
       "reversible": 1,
       "target_count": 2,
@@ -11075,12 +11902,12 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 46,
-      "reason": "撤销审计 #45（batch_category），恢复 2 封",
+      "id": 51,
+      "reason": "撤销审计 #50（batch_category），恢复 2 封",
       "reversible": 0,
       "target_count": 1,
       "target_ids": [
-       45
+       50
       ],
       "tier": "A",
       "ts": 1792468800.0,
@@ -11091,7 +11918,7 @@
       "action": "batch_category",
       "actor": "user",
       "allowed": 1,
-      "id": 47,
+      "id": 52,
       "reason": "用户批量修正分类为「账单」",
       "reversible": 1,
       "target_count": 1,
@@ -11129,12 +11956,12 @@
       "action": "undo",
       "actor": "user",
       "allowed": 1,
-      "id": 48,
-      "reason": "撤销审计 #47（batch_category），恢复 1 封",
+      "id": 53,
+      "reason": "撤销审计 #52（batch_category），恢复 1 封",
       "reversible": 0,
       "target_count": 1,
       "target_ids": [
-       47
+       52
       ],
       "tier": "A",
       "ts": 1792468800.0,
@@ -11145,7 +11972,7 @@
       "action": "batch_category",
       "actor": "user",
       "allowed": 1,
-      "id": 49,
+      "id": 54,
       "reason": "用户批量修正分类为「重要」",
       "reversible": 1,
       "target_count": 1,
@@ -11183,7 +12010,7 @@
       "action": "delete_account",
       "actor": "user",
       "allowed": 1,
-      "id": 50,
+      "id": 55,
       "reason": "删除账户 off@example.com，本地邮件一并删除",
       "reversible": 0,
       "target_count": 1,
@@ -11219,7 +12046,10 @@
       "risk_reasons": "",
       "template_key": "corp.example|本月账单已出",
       "uid": 11,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.work.example/unsub?token=write-success",
+      "unsubscribed_ts": 1792468800.0
      },
      {
       "account_id": 1,
@@ -11243,7 +12073,10 @@
       "risk_reasons": "",
       "template_key": "corp.example|订阅周刊第 # 期",
       "uid": 12,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.risky.example/unsub?token=write-risk",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -11267,7 +12100,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 13,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -11291,7 +12127,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 14,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -11315,7 +12154,10 @@
       "risk_reasons": "",
       "template_key": "corp.example|外卖订单已完成",
       "uid": 15,
-      "unread": 1
+      "unread": 1,
+      "unsubscribe_kind": "",
+      "unsubscribe_target": "",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -11339,7 +12181,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 16,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "one_click",
+      "unsubscribe_target": "https://list.private.example/unsub?token=write-ssrf-then-timeout",
+      "unsubscribed_ts": 0.0
      },
      {
       "account_id": 1,
@@ -11363,7 +12208,10 @@
       "risk_reasons": "",
       "template_key": "",
       "uid": 17,
-      "unread": 0
+      "unread": 0,
+      "unsubscribe_kind": "https_link",
+      "unsubscribe_target": "https://list.link.example/prefs?token=write-link",
+      "unsubscribed_ts": 0.0
      }
     ],
     "settings": {

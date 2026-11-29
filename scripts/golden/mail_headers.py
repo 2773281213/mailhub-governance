@@ -49,6 +49,8 @@ HEADER_FIELDS = [
     "reply_to",
     "date_ts",
     "unsubscribe",
+    "unsubscribe_kind",
+    "unsubscribe_target",
     "auth_results",
     "header_signals",
 ]
@@ -850,6 +852,142 @@ FIXTURES: list[tuple[str, bytes]] = [
             "To: bob@corp.example",
             "Subject: Huge offset",
             "Date: Tue, 05 Nov 2024 10:30:00 +99999999999",
+        ]),
+    ),
+    (
+        "unsub_one_click_ascii.eml",
+        # RFC 8058 纯 ASCII 域名一键退订（同时含 mailto 备选时优先选 https）
+        message([
+            "From: Digest <digest@shop.example>",
+            "To: bob@corp.example",
+            "Subject: Weekly Digest",
+            DATE_0800,
+            "List-Unsubscribe: <mailto:leave@shop.example>, <https://List.Shop.Example:443/unsub?token=abc#top>",
+            "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
+        ]),
+    ),
+    (
+        "unsub_one_click_punycode.eml",
+        # 头部原本写成 xn-- 的 Punycode 标签按纯 ASCII 原样接受为 one_click
+        message([
+            "From: Digest <digest@shop.example>",
+            "To: bob@corp.example",
+            "Subject: Punycode Digest",
+            DATE_0800,
+            "List-Unsubscribe: <https://XN--FIQS8S.Shop.Example/unsub?token=puny1>",
+            "List-Unsubscribe-Post: List-Unsubscribe=One-Click; extra=1",
+        ]),
+    ),
+    (
+        "unsub_non_ascii_idn_downgrade.eml",
+        # 原始主机名含非 ASCII 字符（中文 / ß 等）：绝不做 IDNA 转换，降级为只读 https_link
+        message([
+            "From: Digest <digest@shop.example>",
+            "To: bob@corp.example",
+            "Subject: Non-ASCII IDN Unsubscribe",
+            DATE_0800,
+            "List-Unsubscribe: <https://退订.Shop.Example/unsub?token=utf8idn>".encode(),
+            "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
+        ]),
+    ),
+    (
+        "unsub_non_ascii_eszett_downgrade.eml",
+        # IDNA 2003 与 IDNA 2008 分歧字符（ß）：不做转换，双端一致降级为 https_link
+        message([
+            "From: Digest <digest@shop.example>",
+            "To: bob@corp.example",
+            "Subject: Eszett IDN Unsubscribe",
+            DATE_0800,
+            "List-Unsubscribe: <https://müller-straße.Shop.Example/unsub?t=de>".encode(),
+            "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
+        ]),
+    ),
+    (
+        "unsub_https_link_no_post.eml",
+        # 仅有 https List-Unsubscribe、无 List-Unsubscribe-Post：只读 https_link
+        message([
+            "From: Digest <digest@shop.example>",
+            "To: bob@corp.example",
+            "Subject: Link Only Digest",
+            DATE_0800,
+            "List-Unsubscribe: <https://list.shop.example/preferences?u=42>",
+        ]),
+    ),
+    (
+        "unsub_mailto_only.eml",
+        # 仅有 mailto：标记 mailto，不自动发信
+        message([
+            "From: Digest <digest@shop.example>",
+            "To: bob@corp.example",
+            "Subject: Mailto Digest",
+            DATE_0800,
+            "List-Unsubscribe: <mailto:unsubscribe@shop.example?subject=leave>",
+            "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
+        ]),
+    ),
+    (
+        "unsub_rejected_ip_and_http.eml",
+        # IP 字面量、非 443 端口与明文 http 全部拒绝（unsubscribe 布尔保持 1，kind/target 为空）
+        message([
+            "From: Digest <digest@shop.example>",
+            "To: bob@corp.example",
+            "Subject: Unsafe Unsubscribe Targets",
+            DATE_0800,
+            "List-Unsubscribe: <https://1.2.3.4/u>, <https://[::1]/u>, <https://list.shop.example:8443/u>, <http://list.shop.example/u>",
+            "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
+        ]),
+    ),
+    (
+        "unsub_rejected_credentials.eml",
+        # HTTPS URL 带账号密码时不保留为可退订链接
+        message([
+            "From: Digest <digest@shop.example>",
+            "To: bob@corp.example",
+            "Subject: Credentials in unsubscribe URL",
+            DATE_0800,
+            "List-Unsubscribe: <https://alice:secret@list.shop.example/unsub?token=credentials>",
+            "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
+        ]),
+    ),
+    (
+        "unsub_one_click_mixed_case.eml",
+        # List-Unsubscribe-Post 的字段值大小写不敏感
+        message([
+            "From: Digest <digest@shop.example>",
+            "To: bob@corp.example",
+            "Subject: Mixed Case One Click",
+            DATE_0800,
+            "List-Unsubscribe: <https://list.shop.example/mixed?token=case>",
+            "List-Unsubscribe-Post: lIsT-uNsUbScRiBe=oNe-cLiCk; mode=one-click",
+        ]),
+    ),
+    (
+        "unsub_folded_headers.eml",
+        # 两个头都折行，候选 URI 中的折行空白与 Post 参数折行要被正确展开
+        message([
+            "From: Digest <digest@shop.example>",
+            "To: bob@corp.example",
+            "Subject: Folded Unsubscribe Headers",
+            DATE_0800,
+            "List-Unsubscribe: <mailto:leave@shop.example>,",
+            "\t<https://list.shop.example/folded?token=folded>",
+            "List-Unsubscribe-Post: List-Unsubscribe=One-Click;",
+            "\tversion=1",
+        ]),
+    ),
+    (
+        "unsub_rejected_ip_notations.eml",
+        # 整数 / 十六进制 / 八进制 / 简写 / 末段 0x 的 IP 字面量，Unicode 折叠的协议名（ſ）与
+        # Python isspace 认定的不换行空格（U+00A0）全部跳过，最后回退到合法 mailto
+        message([
+            "From: Digest <digest@shop.example>",
+            "To: bob@corp.example",
+            "Subject: IP literal notations",
+            DATE_0800,
+            "List-Unsubscribe: <https://2130706433/u>, <https://0x7f000001/u>, <https://0177.0.0.1/u>,",
+            "\t<https://127.1/u>, <https://1.0x/u>, <httpſ://list.shop.example/u>,".encode(),
+            "\t<https://list.shop.example/u?t= x>, <mailto:leave@shop.example>".encode(),
+            "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
         ]),
     ),
 ]

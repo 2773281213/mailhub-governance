@@ -9,6 +9,9 @@ import com.mailhub.core.db.Row
 import com.mailhub.core.db.SettingsSchema
 import com.mailhub.core.governance.Governance
 import com.mailhub.core.governance.GovernanceService
+import com.mailhub.core.net.OneClickUnsubscribeTransport
+import com.mailhub.core.net.UnsubscribeThrottle
+import com.mailhub.core.net.UnsubscribeTransport
 import com.mailhub.core.providers.APP_PASSWORD
 import com.mailhub.core.providers.PROVIDERS_ALL
 import com.mailhub.core.providers.Provider
@@ -147,6 +150,8 @@ class LocalApi(
     internal val sync: SyncBackend,
     internal val publicBaseUrl: String = LOCAL_BASE_URL,
     private val onReadStateChanged: (List<Int>) -> Unit,
+    internal val unsubscribeTransport: UnsubscribeTransport = OneClickUnsubscribeTransport(),
+    internal val unsubscribeThrottle: UnsubscribeThrottle = UnsubscribeThrottle(clock),
 ) {
 
     private val log: Logger = Logger.getLogger("com.mailhub.core.api.LocalApi")
@@ -238,6 +243,7 @@ class LocalApi(
         post("/api/messages/batch", ::batchMessagesRoute),
         post("/api/messages/batch-category", ::batchCategoryRoute),
         post("/api/messages/{msg_id}/category", ::updateMessageCategoryRoute),
+        post("/api/messages/{msg_id}/unsubscribe", ::unsubscribeMessageRoute),
         post("/api/trash/restore", ::restoreTrashRoute),
         post("/api/audit/{audit_id}/undo", ::undoActionRoute),
         post("/api/governance/run", ::governanceRunRoute),

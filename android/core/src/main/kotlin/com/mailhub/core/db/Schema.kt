@@ -231,6 +231,10 @@ object DbSchema {
         "ALTER TABLE messages ADD COLUMN body_truncated INTEGER DEFAULT 0",
         // 已读状态双向同步的待推送标记：1 = 要在服务器上标为已读，-1 = 标为未读，0 = 无
         "ALTER TABLE messages ADD COLUMN flag_push INTEGER DEFAULT 0",
+        // RFC 8058 安全一键退订：类型（one_click / https_link / mailto / ''）、目标 URI 与完成时间
+        "ALTER TABLE messages ADD COLUMN unsubscribe_kind TEXT DEFAULT ''",
+        "ALTER TABLE messages ADD COLUMN unsubscribe_target TEXT DEFAULT ''",
+        "ALTER TABLE messages ADD COLUMN unsubscribed_ts REAL DEFAULT 0",
     )
 
     /**

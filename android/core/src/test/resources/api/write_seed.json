@@ -84,7 +84,10 @@
   "governance_action",
   "governance_source",
   "governance_reason",
-  "governance_ts"
+  "governance_ts",
+  "unsubscribe_kind",
+  "unsubscribe_target",
+  "unsubscribed_ts"
  ],
  "message_defaults": {
   "msg_id": "",
@@ -123,7 +126,10 @@
   "governance_action": "label_only",
   "governance_source": "rule",
   "governance_reason": "本地规则分类",
-  "governance_ts": 1792425600.0
+  "governance_ts": 1792425600.0,
+  "unsubscribe_kind": "",
+  "unsubscribe_target": "",
+  "unsubscribed_ts": 0.0
  },
  "accounts": [
   {
@@ -182,7 +188,10 @@
    "sender_addr": "billing@corp.example",
    "category": "通知",
    "unread": 1,
-   "hours": -5.0
+   "hours": -5.0,
+   "unsubscribe": 1,
+   "unsubscribe_kind": "one_click",
+   "unsubscribe_target": "https://list.work.example/unsub?token=write-success"
   },
   {
    "id": 2,
@@ -198,7 +207,10 @@
    "risk_reasons": "发件域名可疑",
    "template_key": "corp.example|订阅周刊第 # 期",
    "unread": 0,
-   "hours": -10.0
+   "hours": -10.0,
+   "unsubscribe": 1,
+   "unsubscribe_kind": "one_click",
+   "unsubscribe_target": "https://list.risky.example/unsub?token=write-risk"
   },
   {
    "id": 3,
@@ -255,7 +267,10 @@
    "otp_code": "246810",
    "unread": 1,
    "hours": -30.0,
-   "governance_version": ""
+   "governance_version": "",
+   "unsubscribe": 1,
+   "unsubscribe_kind": "one_click",
+   "unsubscribe_target": "https://list.private.example/unsub?token=write-ssrf-then-timeout"
   },
   {
    "id": 7,
@@ -268,7 +283,10 @@
    "category": "订阅",
    "unread": 0,
    "hours": -40.0,
-   "deleted_hours": -2.0
+   "deleted_hours": -2.0,
+   "unsubscribe": 1,
+   "unsubscribe_kind": "https_link",
+   "unsubscribe_target": "https://list.link.example/prefs?token=write-link"
   },
   {
    "id": 8,
@@ -292,7 +310,10 @@
    "sender_addr": "hi@example.com",
    "category": "通知",
    "unread": 1,
-   "hours": -8.0
+   "hours": -8.0,
+   "unsubscribe": 1,
+   "unsubscribe_kind": "one_click",
+   "unsubscribe_target": "https://list.upstream.example/unsub?token=write-upstream"
   }
  ],
  "settings": {

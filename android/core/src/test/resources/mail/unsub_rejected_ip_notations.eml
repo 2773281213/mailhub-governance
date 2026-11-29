@@ -1,0 +1,10 @@
+From: Digest <digest@shop.example>
+To: bob@corp.example
+Subject: IP literal notations
+Date: Tue, 05 Nov 2024 10:30:00 +0800
+List-Unsubscribe: <https://2130706433/u>, <https://0x7f000001/u>, <https://0177.0.0.1/u>,
+	<https://127.1/u>, <https://1.0x/u>, <httpſ://list.shop.example/u>,
+	<https://list.shop.example/u?t= x>, <mailto:leave@shop.example>
+List-Unsubscribe-Post: List-Unsubscribe=One-Click
+
+这是正文。

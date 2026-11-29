@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 from typing import Self
 
+import httpcore
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -309,6 +310,9 @@ def test_parse_unsubscribe_headers_ascii_punycode_and_non_ascii_downgrade():
         "<https://127.1/unsub>",                            # 简写 IPv4
         "<https://0x7f.0.0.1/unsub>",                       # 十六进制 IPv4
         "<https://2130706433/unsub>",                       # 整数字面量 / 单段主机名
+        "<https://0177.0.0.1/unsub>",                       # 八进制 IPv4
+        "<https://1.0x/unsub>",                             # 末段 0x（WHATWG 视为 IPv4 数字 0）
+        "<https://127.0.0.0X/unsub>",                       # 末段大写 0X
         "<https://[::1]/unsub>",                            # IPv6 字面量
         "<https://[2001:db8::1]/unsub>",                    # IPv6 字面量
         "<https://localhost/unsub>",                        # 单段主机名
@@ -390,6 +394,8 @@ def test_mail_client_parse_message_handles_raw_utf8_smptutf8_unsubscribe_header(
         "2001::1",
         "2001:db8::1",
         "2002:7f00:1::1",
+        "3fff::1",                    # RFC 9637 文档前缀
+        "3fff:fff:ffff::1",
         "fc00::1",
         "fd12:3456:789a::1",
         "fe80::1",
@@ -867,3 +873,43 @@ def test_token_and_path_never_leak_to_logs_audit_or_error_responses(
         assert secret_path not in (row["reason"] or "")
         assert secret_token not in (row["undo_payload"] or "")
         assert "list.example.test" in (row["reason"] or "")
+
+
+# ---------- 出站后协议 / 读写错误的受控映射（httpcore 1.x 没有 HTTPError 基类） ----------
+
+
+def _public_resolver(_host, port, *_args):
+    return [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("93.184.216.34", port))]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        httpcore.ReadError("peer reset"),
+        httpcore.WriteError("broken pipe"),
+        httpcore.RemoteProtocolError("illegal header line: bytearray(b'Location https://x.example/u?token=LEAK')"),
+        httpcore.LocalProtocolError("bad request"),
+        ValueError("unexpected"),
+    ],
+)
+def test_protocol_and_io_failures_after_connect_map_to_token_free_upstream_error(monkeypatch, failure):
+    def _boom(self, request):
+        raise failure
+
+    monkeypatch.setattr(httpcore.ConnectionPool, "handle_request", _boom)
+    with pytest.raises(unsubscribe.UnsubscribeUpstreamError) as info:
+        unsubscribe.execute_one_click(
+            "https://list.shop.example/unsub?token=LEAK", resolver=_public_resolver
+        )
+    assert info.value.reason == "上游响应协议异常"
+    assert info.value.host == "list.shop.example"
+    assert "LEAK" not in str(info.value)
+    # 异常链必须被切断，traceback 里看不到含响应头原文的底层异常
+    assert info.value.__cause__ is None and info.value.__suppress_context__
+
+
+def test_default_tls_context_never_falls_back_to_common_name():
+    ctx = unsubscribe.build_default_ssl_context()
+    assert ctx.hostname_checks_common_name is False
+    assert ctx.check_hostname is True
+    assert ctx.minimum_version == ssl.TLSVersion.TLSv1_2

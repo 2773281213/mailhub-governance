@@ -75,8 +75,17 @@ internal object TestTls {
         return context
     }
 
-    /** 生成自签名证书；keytool 的路径从 `java.home` 推出来，不依赖 PATH。 */
-    private fun generateKeystore(): File {
+    /** 生成只给 localhost / 127.0.0.1 用的默认自签名证书。 */
+    private fun generateKeystore(): File =
+        generateKeystore(commonName = "localhost", san = "dns:localhost,ip:127.0.0.1")
+
+    /**
+     * 生成一张自签名证书（PKCS12，口令 [PASSWORD]）；keytool 的路径从 `java.home` 推出来，不依赖 PATH。
+     *
+     * [san] 是 keytool `-ext SAN=` 的取值（例如 `dns:list.shop.example`）。[commonName] 故意可以
+     * 和 SAN 不同：主机名校验只看 SAN，测试借此确认不会回退到 CN。
+     */
+    fun generateKeystore(commonName: String, san: String): File {
         val dir = Files.createTempDirectory("mailhub-test-tls").toFile()
         val file = File(dir, "mailhub-test.p12")
         val binDir = File(System.getProperty("java.home"), "bin")
@@ -92,8 +101,8 @@ internal object TestTls {
             "-keysize", "2048",
             "-sigalg", "SHA256withRSA",
             "-validity", "3",
-            "-dname", "CN=localhost, OU=MailHub Test, O=MailHub, C=CN",
-            "-ext", "SAN=dns:localhost,ip:127.0.0.1",
+            "-dname", "CN=$commonName, OU=MailHub Test, O=MailHub, C=CN",
+            "-ext", "SAN=$san",
             "-storetype", "PKCS12",
             "-keystore", file.absolutePath,
             "-storepass", PASSWORD,

@@ -9,6 +9,8 @@ import com.mailhub.core.golden.str
 import com.mailhub.core.golden.strList
 import com.mailhub.core.golden.toPlain
 import com.mailhub.core.governance.GovernanceService
+import com.mailhub.core.net.UnsubscribeThrottle
+import com.mailhub.core.net.UnsubscribeTransport
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -206,6 +208,8 @@ internal fun apiFor(
     clock: Clock = FakeClock(seed.now),
     sync: SyncBackend = SyncBackend.NoOp,
     onReadStateChanged: (List<Int>) -> Unit = {},
+    unsubscribeTransport: UnsubscribeTransport = NoNetworkUnsubscribeTransport,
+    unsubscribeThrottle: UnsubscribeThrottle = UnsubscribeThrottle(clock),
 ): LocalApi = LocalApi(
     db = db,
     clock = clock,
@@ -216,10 +220,17 @@ internal fun apiFor(
     sync = sync,
     publicBaseUrl = seed.publicBaseUrl,
     onReadStateChanged = onReadStateChanged,
+    unsubscribeTransport = unsubscribeTransport,
+    unsubscribeThrottle = unsubscribeThrottle,
 )
 
 /** 建库 + 插种子的组合，供各用例复用。 */
 internal fun seedDatabase(db: Db, seed: ApiSeed = ApiSeed.load()) {
     db.initDb()
     seed.insertInto(db)
+}
+
+/** 测试默认的退订传输：一旦有用例忘了注入桩、真的要出站，就立刻失败，绝不访问网络。 */
+internal val NoNetworkUnsubscribeTransport: UnsubscribeTransport = UnsubscribeTransport {
+    throw AssertionError("测试不允许发起真实的一键退订网络请求；请注入 UnsubscribeTransport 桩")
 }

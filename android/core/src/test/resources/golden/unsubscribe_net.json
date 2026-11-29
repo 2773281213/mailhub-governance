@@ -1,0 +1,2770 @@
+{
+ "cases": [
+  {
+   "args": {
+    "ip": "0.0.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:0.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "0.255.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:0.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "1.0.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:1.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "9.255.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:9.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "10.0.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:10.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "10.255.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:10.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "11.0.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:11.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "100.63.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:100.63.255.255"
+  },
+  {
+   "args": {
+    "ip": "100.64.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:100.64.0.0"
+  },
+  {
+   "args": {
+    "ip": "100.127.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:100.127.255.255"
+  },
+  {
+   "args": {
+    "ip": "100.128.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:100.128.0.0"
+  },
+  {
+   "args": {
+    "ip": "126.255.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:126.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "127.0.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:127.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "127.255.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:127.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "128.0.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:128.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "169.253.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:169.253.255.255"
+  },
+  {
+   "args": {
+    "ip": "169.254.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:169.254.0.0"
+  },
+  {
+   "args": {
+    "ip": "169.254.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:169.254.255.255"
+  },
+  {
+   "args": {
+    "ip": "169.255.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:169.255.0.0"
+  },
+  {
+   "args": {
+    "ip": "172.15.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:172.15.255.255"
+  },
+  {
+   "args": {
+    "ip": "172.16.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:172.16.0.0"
+  },
+  {
+   "args": {
+    "ip": "172.31.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:172.31.255.255"
+  },
+  {
+   "args": {
+    "ip": "172.32.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:172.32.0.0"
+  },
+  {
+   "args": {
+    "ip": "191.255.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:191.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "192.0.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:192.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "192.0.0.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:192.0.0.255"
+  },
+  {
+   "args": {
+    "ip": "192.0.1.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:192.0.1.0"
+  },
+  {
+   "args": {
+    "ip": "192.0.1.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:192.0.1.255"
+  },
+  {
+   "args": {
+    "ip": "192.0.2.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:192.0.2.0"
+  },
+  {
+   "args": {
+    "ip": "192.0.2.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:192.0.2.255"
+  },
+  {
+   "args": {
+    "ip": "192.0.3.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:192.0.3.0"
+  },
+  {
+   "args": {
+    "ip": "192.88.98.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:192.88.98.255"
+  },
+  {
+   "args": {
+    "ip": "192.88.99.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:192.88.99.0"
+  },
+  {
+   "args": {
+    "ip": "192.88.99.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:192.88.99.255"
+  },
+  {
+   "args": {
+    "ip": "192.88.100.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:192.88.100.0"
+  },
+  {
+   "args": {
+    "ip": "192.167.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:192.167.255.255"
+  },
+  {
+   "args": {
+    "ip": "192.168.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:192.168.0.0"
+  },
+  {
+   "args": {
+    "ip": "192.168.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:192.168.255.255"
+  },
+  {
+   "args": {
+    "ip": "192.169.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:192.169.0.0"
+  },
+  {
+   "args": {
+    "ip": "198.17.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:198.17.255.255"
+  },
+  {
+   "args": {
+    "ip": "198.18.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:198.18.0.0"
+  },
+  {
+   "args": {
+    "ip": "198.19.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:198.19.255.255"
+  },
+  {
+   "args": {
+    "ip": "198.20.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:198.20.0.0"
+  },
+  {
+   "args": {
+    "ip": "198.51.99.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:198.51.99.255"
+  },
+  {
+   "args": {
+    "ip": "198.51.100.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:198.51.100.0"
+  },
+  {
+   "args": {
+    "ip": "198.51.100.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:198.51.100.255"
+  },
+  {
+   "args": {
+    "ip": "198.51.101.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:198.51.101.0"
+  },
+  {
+   "args": {
+    "ip": "203.0.112.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:203.0.112.255"
+  },
+  {
+   "args": {
+    "ip": "203.0.113.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:203.0.113.0"
+  },
+  {
+   "args": {
+    "ip": "203.0.113.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:203.0.113.255"
+  },
+  {
+   "args": {
+    "ip": "203.0.114.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:203.0.114.0"
+  },
+  {
+   "args": {
+    "ip": "223.255.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:223.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "224.0.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:224.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "239.255.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:239.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "240.0.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:240.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "255.255.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:255.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::"
+  },
+  {
+   "args": {
+    "ip": "::ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "::1:0:0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::1:0:0"
+  },
+  {
+   "args": {
+    "ip": "64:ff9a:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9a:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b::"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b::ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b::ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b::1:0:0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b::1:0:0"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b:0:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b:0:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b:1::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b:1::"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b:1:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b:1:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b:2::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b:2::"
+  },
+  {
+   "args": {
+    "ip": "ff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:ff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "100::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:100::"
+  },
+  {
+   "args": {
+    "ip": "100::ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:100::ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "100:0:0:1::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:100:0:0:1::"
+  },
+  {
+   "args": {
+    "ip": "2000:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:2000:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "2001::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:2001::"
+  },
+  {
+   "args": {
+    "ip": "2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "2001:200::"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:2001:200::"
+  },
+  {
+   "args": {
+    "ip": "2001:db7:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:2001:db7:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "2001:db8::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:2001:db8::"
+  },
+  {
+   "args": {
+    "ip": "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:2001:db8:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "2001:db9::"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:2001:db9::"
+  },
+  {
+   "args": {
+    "ip": "2001:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:2001:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "2002::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:2002::"
+  },
+  {
+   "args": {
+    "ip": "2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "2003::"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:2003::"
+  },
+  {
+   "args": {
+    "ip": "3ffe:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:3ffe:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "3fff::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:3fff::"
+  },
+  {
+   "args": {
+    "ip": "3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "3fff:1000::"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:3fff:1000::"
+  },
+  {
+   "args": {
+    "ip": "fbff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:fbff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "fc00::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:fc00::"
+  },
+  {
+   "args": {
+    "ip": "fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "fe00::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:fe00::"
+  },
+  {
+   "args": {
+    "ip": "fe7f:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:fe7f:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "fe80::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:fe80::"
+  },
+  {
+   "args": {
+    "ip": "febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "fec0::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:fec0::"
+  },
+  {
+   "args": {
+    "ip": "feff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:feff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "ff00::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:ff00::"
+  },
+  {
+   "args": {
+    "ip": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "1.1.1.1"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:1.1.1.1"
+  },
+  {
+   "args": {
+    "ip": "8.8.8.8"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:8.8.8.8"
+  },
+  {
+   "args": {
+    "ip": "93.184.216.34"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:93.184.216.34"
+  },
+  {
+   "args": {
+    "ip": "2001:4860:4860::8888"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:2001:4860:4860::8888"
+  },
+  {
+   "args": {
+    "ip": "2606:4700:4700::1111"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:2606:4700:4700::1111"
+  },
+  {
+   "args": {
+    "ip": "2400:cb00::1"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:2400:cb00::1"
+  },
+  {
+   "args": {
+    "ip": "3fff::1"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:3fff::1"
+  },
+  {
+   "args": {
+    "ip": "4000::1"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:4000::1"
+  },
+  {
+   "args": {
+    "ip": "1000::1"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:1000::1"
+  },
+  {
+   "args": {
+    "ip": "fe00::1"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:fe00::1"
+  },
+  {
+   "args": {
+    "ip": "::ffff:0.0.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:0.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:0.255.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:0.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:1.0.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:1.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:9.255.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:9.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:10.0.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:10.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:10.255.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:10.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:11.0.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:11.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:100.63.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:100.63.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:100.64.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:100.64.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:100.127.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:100.127.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:100.128.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:100.128.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:126.255.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:126.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:127.0.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:127.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:127.255.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:127.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:128.0.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:128.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:169.253.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:169.253.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:169.254.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:169.254.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:169.254.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:169.254.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:169.255.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:169.255.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:172.15.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:172.15.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:172.16.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:172.16.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:172.31.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:172.31.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:172.32.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:172.32.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:191.255.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:191.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.0.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.0.0.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.0.0.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.0.1.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.0.1.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.0.1.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.0.1.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.0.2.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.0.2.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.0.2.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.0.2.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.0.3.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.0.3.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.88.98.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.88.98.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.88.99.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.88.99.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.88.99.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.88.99.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.88.100.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.88.100.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.167.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.167.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.168.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.168.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.168.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.168.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:192.169.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:192.169.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:198.17.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:198.17.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:198.18.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:198.18.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:198.19.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:198.19.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:198.20.0.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:198.20.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:198.51.99.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:198.51.99.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:198.51.100.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:198.51.100.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:198.51.100.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:198.51.100.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:198.51.101.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:198.51.101.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:203.0.112.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:203.0.112.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:203.0.113.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:203.0.113.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:203.0.113.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:203.0.113.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:203.0.114.0"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:203.0.114.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:223.255.255.255"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:223.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:224.0.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:224.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:239.255.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:239.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:240.0.0.0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:240.0.0.0"
+  },
+  {
+   "args": {
+    "ip": "::ffff:255.255.255.255"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:255.255.255.255"
+  },
+  {
+   "args": {
+    "ip": "::ffff:1.1.1.1"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:1.1.1.1"
+  },
+  {
+   "args": {
+    "ip": "::ffff:8.8.8.8"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:8.8.8.8"
+  },
+  {
+   "args": {
+    "ip": "::ffff:93.184.216.34"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:::ffff:93.184.216.34"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/unsub?token=a"
+   },
+   "expected": {
+    "ascii_host": "list.shop.example",
+    "port": 443,
+    "target": "/unsub?token=a",
+    "url": "https://list.shop.example/unsub?token=a"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:00"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:00"
+  },
+  {
+   "args": {
+    "url": "HTTPS://LIST.Shop.Example:443/u?x=1#frag"
+   },
+   "expected": {
+    "ascii_host": "list.shop.example",
+    "port": 443,
+    "target": "/u?x=1",
+    "url": "https://list.shop.example/u?x=1"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:01"
+  },
+  {
+   "args": {
+    "host": "LIST.Shop.Example:443"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:01"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example"
+   },
+   "expected": {
+    "ascii_host": "list.shop.example",
+    "port": 443,
+    "target": "/",
+    "url": "https://list.shop.example/"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:02"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:02"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example?x=1"
+   },
+   "expected": {
+    "ascii_host": "list.shop.example",
+    "port": 443,
+    "target": "/?x=1",
+    "url": "https://list.shop.example/?x=1"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:03"
+  },
+  {
+   "args": {
+    "host": "list.shop.example?x=1"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:03"
+  },
+  {
+   "args": {
+    "url": "https://xn--fiqs8s.shop.example/u"
+   },
+   "expected": {
+    "ascii_host": "xn--fiqs8s.shop.example",
+    "port": 443,
+    "target": "/u",
+    "url": "https://xn--fiqs8s.shop.example/u"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:04"
+  },
+  {
+   "args": {
+    "host": "xn--fiqs8s.shop.example"
+   },
+   "expected": true,
+   "fn": "has_punycode_label",
+   "id": "punycode:04"
+  },
+  {
+   "args": {
+    "url": "https://a.0xg/u"
+   },
+   "expected": {
+    "ascii_host": "a.0xg",
+    "port": 443,
+    "target": "/u",
+    "url": "https://a.0xg/u"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:05"
+  },
+  {
+   "args": {
+    "host": "a.0xg"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:05"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/%00%20"
+   },
+   "expected": {
+    "ascii_host": "list.shop.example",
+    "port": 443,
+    "target": "/%00%20",
+    "url": "https://list.shop.example/%00%20"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:06"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:06"
+  },
+  {
+   "args": {
+    "url": "https://1.2.3.4/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:07"
+  },
+  {
+   "args": {
+    "host": "1.2.3.4"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:07"
+  },
+  {
+   "args": {
+    "url": "https://127.1/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:08"
+  },
+  {
+   "args": {
+    "host": "127.1"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:08"
+  },
+  {
+   "args": {
+    "url": "https://2130706433/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:09"
+  },
+  {
+   "args": {
+    "host": "2130706433"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:09"
+  },
+  {
+   "args": {
+    "url": "https://0x7f000001/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:10"
+  },
+  {
+   "args": {
+    "host": "0x7f000001"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:10"
+  },
+  {
+   "args": {
+    "url": "https://0x7f.0.0.1/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:11"
+  },
+  {
+   "args": {
+    "host": "0x7f.0.0.1"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:11"
+  },
+  {
+   "args": {
+    "url": "https://0177.0.0.1/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:12"
+  },
+  {
+   "args": {
+    "host": "0177.0.0.1"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:12"
+  },
+  {
+   "args": {
+    "url": "https://1.0x/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:13"
+  },
+  {
+   "args": {
+    "host": "1.0x"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:13"
+  },
+  {
+   "args": {
+    "url": "https://127.0.0.0X/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:14"
+  },
+  {
+   "args": {
+    "host": "127.0.0.0X"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:14"
+  },
+  {
+   "args": {
+    "url": "https://[::1]/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:15"
+  },
+  {
+   "args": {
+    "host": "[::1]"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:15"
+  },
+  {
+   "args": {
+    "url": "https://[2001:db8::1]:443/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:16"
+  },
+  {
+   "args": {
+    "host": "[2001:db8::1]:443"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:16"
+  },
+  {
+   "args": {
+    "url": "https://user@list.shop.example/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:17"
+  },
+  {
+   "args": {
+    "host": "user@list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:17"
+  },
+  {
+   "args": {
+    "url": "https://user:pw@list.shop.example/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:18"
+  },
+  {
+   "args": {
+    "host": "user:pw@list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:18"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example\\@evil.example/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:19"
+  },
+  {
+   "args": {
+    "host": "list.shop.example\\@evil.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:19"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example:8443/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:20"
+  },
+  {
+   "args": {
+    "host": "list.shop.example:8443"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:20"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example:/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:21"
+  },
+  {
+   "args": {
+    "host": "list.shop.example:"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:21"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example:0443/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:22"
+  },
+  {
+   "args": {
+    "host": "list.shop.example:0443"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:22"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example:443:443/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:23"
+  },
+  {
+   "args": {
+    "host": "list.shop.example:443:443"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:23"
+  },
+  {
+   "args": {
+    "url": "http://list.shop.example/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:24"
+  },
+  {
+   "args": {
+    "host": "ist.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:24"
+  },
+  {
+   "args": {
+    "url": "httpſ://list.shop.example/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:25"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:25"
+  },
+  {
+   "args": {
+    "url": "ftp://list.shop.example/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:26"
+  },
+  {
+   "args": {
+    "host": "st.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:26"
+  },
+  {
+   "args": {
+    "url": ""
+   },
+   "expected": {
+    "message": "退订地址格式不合法",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:27"
+  },
+  {
+   "args": {
+    "host": ""
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:27"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/a b"
+   },
+   "expected": {
+    "message": "退订地址格式不合法",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:28"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:28"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/ab"
+   },
+   "expected": {
+    "message": "退订地址格式不合法",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:29"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:29"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/a b"
+   },
+   "expected": {
+    "message": "退订地址格式不合法",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:30"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:30"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/a b"
+   },
+   "expected": {
+    "message": "退订地址格式不合法",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:31"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:31"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/a　b"
+   },
+   "expected": {
+    "message": "退订地址格式不合法",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:32"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:32"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/a b"
+   },
+   "expected": {
+    "message": "退订地址格式不合法",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:33"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:33"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/a b"
+   },
+   "expected": {
+    "message": "退订地址格式不合法",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:34"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:34"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/a‮b"
+   },
+   "expected": {
+    "message": "退订地址格式不合法",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:35"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:35"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/a⁦b"
+   },
+   "expected": {
+    "message": "退订地址格式不合法",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:36"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:36"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/a�b"
+   },
+   "expected": {
+    "message": "退订地址格式不合法",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:37"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:37"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/a​b"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:38"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:38"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/a᠎b"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:39"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:39"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/café"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:40"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:40"
+  },
+  {
+   "args": {
+    "url": "https://退订.shop.example/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:41"
+  },
+  {
+   "args": {
+    "host": "退订.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:41"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.examplе/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:42"
+  },
+  {
+   "args": {
+    "host": "list.shop.examplе"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:42"
+  },
+  {
+   "args": {
+    "url": "https://localhost/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:43"
+  },
+  {
+   "args": {
+    "host": "localhost"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:43"
+  },
+  {
+   "args": {
+    "url": "https://-bad.example/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:44"
+  },
+  {
+   "args": {
+    "host": "-bad.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:44"
+  },
+  {
+   "args": {
+    "url": "https://bad-.example/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:45"
+  },
+  {
+   "args": {
+    "host": "bad-.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:45"
+  },
+  {
+   "args": {
+    "url": "https://a..b.example/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:46"
+  },
+  {
+   "args": {
+    "host": "a..b.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:46"
+  },
+  {
+   "args": {
+    "url": "https://.a.example/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:47"
+  },
+  {
+   "args": {
+    "host": ".a.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:47"
+  },
+  {
+   "args": {
+    "url": "https://a.example./u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:48"
+  },
+  {
+   "args": {
+    "host": "a.example."
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:48"
+  },
+  {
+   "args": {
+    "url": "https://xn--.example/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:49"
+  },
+  {
+   "args": {
+    "host": "xn--.example"
+   },
+   "expected": true,
+   "fn": "has_punycode_label",
+   "id": "punycode:49"
+  },
+  {
+   "args": {
+    "url": "https://under_score.example/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:50"
+  },
+  {
+   "args": {
+    "host": "under_score.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:50"
+  },
+  {
+   "args": {
+    "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example/u"
+   },
+   "expected": {
+    "ascii_host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+    "port": 443,
+    "target": "/u",
+    "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example/u"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:51"
+  },
+  {
+   "args": {
+    "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:51"
+  },
+  {
+   "args": {
+    "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example/u"
+   },
+   "expected": {
+    "message": "退订地址不满足安全一键退订要求",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:52"
+  },
+  {
+   "args": {
+    "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:52"
+  },
+  {
+   "args": {
+    "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.io/u"
+   },
+   "expected": {
+    "ascii_host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.io",
+    "port": 443,
+    "target": "/u",
+    "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.io/u"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:53"
+  },
+  {
+   "args": {
+    "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.io"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:53"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+   },
+   "expected": {
+    "ascii_host": "list.shop.example",
+    "port": 443,
+    "target": "/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+    "url": "https://list.shop.example/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:54"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:54"
+  },
+  {
+   "args": {
+    "url": "https://list.shop.example/ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+   },
+   "expected": {
+    "message": "退订地址格式不合法",
+    "raised": "UnsubscribeInvalidUrlError"
+   },
+   "fn": "validate_one_click_url",
+   "id": "url:55"
+  },
+  {
+   "args": {
+    "host": "list.shop.example"
+   },
+   "expected": false,
+   "fn": "has_punycode_label",
+   "id": "punycode:55"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [],
+    "list_unsubscribe_post": []
+   },
+   "expected": [
+    "",
+    ""
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:empty"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     ""
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-Click"
+    ]
+   },
+   "expected": [
+    "",
+    ""
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:blank_value"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<httpſ://list.shop.example/u?t=1>, <maılto:x@shop.example>, <mailto:leave@shop.example>"
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-Click"
+    ]
+   },
+   "expected": [
+    "mailto",
+    "mailto:leave@shop.example"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:long_s_and_dotless_i_schemes"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://list.shop.example/u?t= x>, <https://list.shop.example/ok>"
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-Click"
+    ]
+   },
+   "expected": [
+    "one_click",
+    "https://list.shop.example/ok"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:nbsp_path_skipped"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://list.shop.example/u?t=x>, <https://list.shop.example/ok>"
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-Click"
+    ]
+   },
+   "expected": [
+    "one_click",
+    "https://list.shop.example/ok"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:nel_path_skipped"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://list.shop.example/ >, <https://list.shop.example/ok>"
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-Click"
+    ]
+   },
+   "expected": [
+    "one_click",
+    "https://list.shop.example/ok"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:figure_space_path_skipped"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://list.shop.example/ >, <mailto:leave@shop.example>"
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-Click"
+    ]
+   },
+   "expected": [
+    "mailto",
+    "mailto:leave@shop.example"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:narrow_nbsp_path_skipped"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://1.0x/u>, <https://list.shop.example/ok>"
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-Click"
+    ]
+   },
+   "expected": [
+    "one_click",
+    "https://list.shop.example/ok"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:hex_zero_tld_skipped"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://list.shop.example/u>"
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-ClicK"
+    ]
+   },
+   "expected": [
+    "one_click",
+    "https://list.shop.example/u"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:kelvin_sign_post"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://list.shop.example/u>"
+    ],
+    "list_unsubscribe_post": [
+     "Lİst-Unsubscribe=One-Click"
+    ]
+   },
+   "expected": [
+    "https_link",
+    "https://list.shop.example/u"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:dotted_capital_i_post"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://list.shop.example/u>"
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-Click�"
+    ]
+   },
+   "expected": [
+    "https_link",
+    "https://list.shop.example/u"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:replacement_char_post"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://list.shop.example/u>"
+    ],
+    "list_unsubscribe_post": [
+     "list-unsubscribe=one-click ; foo=bar"
+    ]
+   },
+   "expected": [
+    "one_click",
+    "https://list.shop.example/u"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:post_extra_params"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://list.shop.example/u>"
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-Click-Now"
+    ]
+   },
+   "expected": [
+    "https_link",
+    "https://list.shop.example/u"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:post_wrong_value"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://list.shop.example/u>"
+    ],
+    "list_unsubscribe_post": [
+     "foo",
+     "List-Unsubscribe=One-Click"
+    ]
+   },
+   "expected": [
+    "one_click",
+    "https://list.shop.example/u"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:post_second_header"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://list.shop.example/café>"
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-Click"
+    ]
+   },
+   "expected": [
+    "https_link",
+    "https://list.shop.example/café"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:non_ascii_path_link"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://list.shop.examplе/u>"
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-Click"
+    ]
+   },
+   "expected": [
+    "https_link",
+    "https://list.shop.examplе/u"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:cyrillic_host_link"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://ex／ample.com/u>"
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-Click"
+    ]
+   },
+   "expected": [
+    "",
+    ""
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:non_ascii_host_nfkc_slash"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<mailto:@x.example>, <mailto:a@>, <mailto:a\"b@x.example>, <mailto:ok@x.example>"
+    ],
+    "list_unsubscribe_post": []
+   },
+   "expected": [
+    "mailto",
+    "mailto:ok@x.example"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:mailto_invalid_then_valid"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<mailto:ok@x.example>",
+     "<https://list.shop.example/u>"
+    ],
+    "list_unsubscribe_post": []
+   },
+   "expected": [
+    "https_link",
+    "https://list.shop.example/u"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:mailto_before_https_prefers_https"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://list.shop.example/u>"
+    ],
+    "list_unsubscribe_post": []
+   },
+   "expected": [
+    "https_link",
+    "https://list.shop.example/u"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:https_link_without_post"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "https://list.shop.example/u"
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-Click"
+    ]
+   },
+   "expected": [
+    "",
+    ""
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:no_angle_brackets"
+  },
+  {
+   "args": {
+    "list_unsubscribe": [
+     "<https://list.shop.example/a\r\n\tb>"
+    ],
+    "list_unsubscribe_post": [
+     "List-Unsubscribe=One-Click"
+    ]
+   },
+   "expected": [
+    "one_click",
+    "https://list.shop.example/ab"
+   ],
+   "fn": "parse_unsubscribe_headers",
+   "id": "headers:folded_candidate"
+  }
+ ],
+ "generator": "scripts/golden/unsubscribe_net.py",
+ "module": "unsubscribe_net"
+}

@@ -7,6 +7,11 @@ import com.mailhub.core.db.toJsonText
 import com.mailhub.core.governance.Governance
 import com.mailhub.core.imap.connectionErrorText
 import com.mailhub.core.imap.isAuthFailure
+import com.mailhub.core.net.OneClickUnsubscribe
+import com.mailhub.core.net.UnsubscribeBlockedException
+import com.mailhub.core.net.UnsubscribeInvalidUrlException
+import com.mailhub.core.net.UnsubscribeTimeoutException
+import com.mailhub.core.net.UnsubscribeUpstreamException
 import com.mailhub.core.providers.APP_PASSWORD
 import com.mailhub.core.providers.detect
 import com.mailhub.core.providers.get
@@ -85,6 +90,11 @@ private val BATCH_CATEGORY_FIELDS: List<BodyField> = listOf(
 
 private const val BATCH_CATEGORY_SKIP_REASON =
     "中高风险或「可疑」邮件需逐封确认并勾选「清除风险标记」，批量改分类已自动跳过"
+
+/** `/api/messages/{msg_id}/unsubscribe` 的请求体字段，对应 `UnsubscribeBody`。 */
+private val UNSUBSCRIBE_FIELDS: List<BodyField> = listOf(
+    BodyField("confirmed", BodyType.BOOL, default = false),
+)
 
 /** `/api/messages/{msg_id}/category` 的请求体字段，对应 `CategoryUpdateBody`。 */
 private val CATEGORY_UPDATE_FIELDS: List<BodyField> = listOf(
@@ -1149,6 +1159,206 @@ private fun requireNoCredentialSettings(body: Body) {
     )
     if (touching.any { it }) {
         throw ApiException(400, "本机模式暂不支持修改此项")
+    }
+}
+
+// ---------------- RFC 8058 安全一键退订 ----------------
+
+/** 已退订时的幂等响应，键序与 Python `unsubscribe_message` 一致。 */
+private fun alreadyUnsubscribedJson(msgId: Long, doneTs: Double, host: String): JsonElement = jsonOf(
+    linkedMapOf<String, Any?>(
+        "ok" to true,
+        "id" to msgId,
+        "already_unsubscribed" to true,
+        "unsubscribed_ts" to doneTs,
+        "host" to host,
+    ),
+)
+
+/**
+ * 对应 `unsubscribe_message`：按 RFC 8058 向发件方提交安全一键退订 POST 请求。
+ *
+ * 硬性约束：网络 IO（[LocalApi.unsubscribeTransport]）一律在 `Db.transaction` 之外执行，
+ * 避免占住单连接数据库锁；审计、异常与响应中只允许出现 `ascii_host`，绝不含退订路径或令牌。
+ */
+internal fun LocalApi.unsubscribeMessageRoute(call: Call): JsonElement {
+    val msgId = call.pathId("msg_id")
+    val body = parseBody(call.json(), UNSUBSCRIBE_FIELDS)
+    val confirmed = body.bool("confirmed")
+
+    val row = db.queryOne(
+        """SELECT id, category, importance, has_attach, risk_level,
+                  unsubscribe, unsubscribe_kind, unsubscribe_target, unsubscribed_ts
+           FROM messages WHERE id=? AND deleted_ts=0""",
+        msgId,
+    ) ?: throw ApiException(404, "邮件不存在")
+
+    val targetUrl = row.str("unsubscribe_target") ?: ""
+    val host = OneClickUnsubscribe.extractAsciiHost(targetUrl)
+    val doneTs = row.double("unsubscribed_ts") ?: 0.0
+    if (unsubscribeThrottle.isInProgress(msgId)) {
+        throw ApiException(
+            409,
+            jsonOf(
+                linkedMapOf<String, Any?>(
+                    "code" to "in_progress",
+                    "message" to "该邮件正在执行退订请求，请勿重复提交",
+                ),
+            ),
+        )
+    }
+    if (doneTs > 0.0) {
+        return alreadyUnsubscribedJson(msgId, doneTs, host)
+    }
+
+    if ((row.str("unsubscribe_kind") ?: "") != "one_click") {
+        throw ApiException(400, "该邮件不支持一键退订")
+    }
+
+    val riskLevel = row.str("risk_level") ?: ""
+    val category = row.str("category") ?: ""
+    if (riskLevel in PROTECTED_RISK_LEVELS || category == "可疑") {
+        val reason = "安全策略拦截：中高风险或可疑邮件禁止自动退订"
+        db.audit(
+            "unsubscribe",
+            actor = "user",
+            tier = "C",
+            targetIds = listOf(msgId),
+            allowed = false,
+            reversible = false,
+            reason = reason,
+        )
+        throw ApiException(403, reason)
+    }
+
+    if (host.isEmpty()) {
+        throw ApiException(400, "退订地址无效")
+    }
+
+    val decision = Policy.evaluate(
+        "unsubscribe",
+        row.toMap(),
+        actor = "user",
+        confirmed = confirmed,
+    )
+    if (!decision.allowed) {
+        throw ApiException(
+            409,
+            jsonOf(
+                linkedMapOf<String, Any?>(
+                    "code" to "confirm_required",
+                    "message" to "一键退订属于对外不可逆动作，请先确认",
+                ),
+            ),
+        )
+    }
+
+    val verdict = unsubscribeThrottle.begin(msgId)
+    if (!verdict.allowed) {
+        if (verdict.inProgress) {
+            throw ApiException(
+                409,
+                jsonOf(
+                    linkedMapOf<String, Any?>(
+                        "code" to "in_progress",
+                        "message" to verdict.reason,
+                    ),
+                ),
+            )
+        }
+        throw ApiException(
+            429,
+            verdict.reason,
+            headers = mapOf("Retry-After" to verdict.retryAfter.toString()),
+        )
+    }
+
+    // 本机接口会被多个线程并发调用：上面的预检可能读到另一请求成功落库之前的旧行，
+    // 等那个请求释放占用后才走到 begin()。占住 in-flight 之后再读一次完成时间，杜绝重复 POST。
+    // （Python 端整段预检到 begin() 之间没有 await，在单事件循环里天然原子，不需要这一步。）
+    val committedTs = db.queryOne("SELECT unsubscribed_ts FROM messages WHERE id=?", msgId)
+        ?.double("unsubscribed_ts") ?: 0.0
+    if (committedTs > 0.0) {
+        unsubscribeThrottle.finish(msgId, recordCooldown = false)
+        return alreadyUnsubscribedJson(msgId, committedTs, host)
+    }
+
+    var recordCooldown = false
+    var transportSucceeded = false
+    val result = try {
+        unsubscribeTransport.execute(targetUrl).also { transportSucceeded = true }
+    } catch (_: UnsubscribeInvalidUrlException) {
+        throw ApiException(400, "退订地址无效")
+    } catch (_: UnsubscribeBlockedException) {
+        val reason = "安全策略拦截：退订域名 $host 解析到非公网地址"
+        db.audit(
+            "unsubscribe",
+            actor = "user",
+            tier = decision.tier,
+            targetIds = listOf(msgId),
+            allowed = false,
+            reversible = false,
+            reason = reason,
+        )
+        throw ApiException(403, reason)
+    } catch (_: UnsubscribeTimeoutException) {
+        recordCooldown = true
+        val reason = "向 $host 发送一键退订超时"
+        db.audit(
+            "unsubscribe",
+            actor = "user",
+            tier = decision.tier,
+            targetIds = listOf(msgId),
+            allowed = true,
+            reversible = false,
+            reason = reason,
+        )
+        throw ApiException(504, reason)
+    } catch (e: UnsubscribeUpstreamException) {
+        recordCooldown = true
+        val reason = "向 $host 发送一键退订失败：${e.reason}"
+        db.audit(
+            "unsubscribe",
+            actor = "user",
+            tier = decision.tier,
+            targetIds = listOf(msgId),
+            allowed = true,
+            reversible = false,
+            reason = reason,
+        )
+        throw ApiException(502, reason)
+    } finally {
+        if (!transportSucceeded) {
+            unsubscribeThrottle.finish(msgId, recordCooldown = recordCooldown)
+        }
+    }
+
+    val nowTs = clock.now()
+    try {
+        db.transaction {
+            db.execute("UPDATE messages SET unsubscribed_ts=? WHERE id=?", nowTs, msgId)
+            db.audit(
+                "unsubscribe",
+                actor = "user",
+                tier = decision.tier,
+                targetIds = listOf(msgId),
+                allowed = true,
+                reversible = false,
+                reason = "已向 ${result.host} 发送 RFC 8058 一键退订请求（HTTP ${result.statusCode}）",
+            )
+        }
+        return jsonOf(
+            linkedMapOf<String, Any?>(
+                "ok" to true,
+                "id" to msgId,
+                "already_unsubscribed" to false,
+                "unsubscribed_ts" to nowTs,
+                "host" to result.host,
+            ),
+        )
+    } finally {
+        // 保持 in-flight 到幂等标记与审计落库，避免网络完成和写库之间再次发出 POST。
+        unsubscribeThrottle.finish(msgId, recordCooldown = false)
     }
 }
 

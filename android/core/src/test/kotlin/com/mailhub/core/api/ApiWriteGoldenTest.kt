@@ -8,6 +8,12 @@ import com.mailhub.core.golden.GoldenCase
 import com.mailhub.core.golden.str
 import com.mailhub.core.golden.strOrNull
 import com.mailhub.core.imap.ImapException
+import com.mailhub.core.net.OneClickUnsubscribe
+import com.mailhub.core.net.UnsubscribeBlockedException
+import com.mailhub.core.net.UnsubscribeHttpResult
+import com.mailhub.core.net.UnsubscribeTimeoutException
+import com.mailhub.core.net.UnsubscribeTransport
+import com.mailhub.core.net.UnsubscribeUpstreamException
 import com.mailhub.core.sync.ServerActionResult
 import com.mailhub.core.sync.SyncAccount
 import jakarta.mail.AuthenticationFailedException
@@ -53,6 +59,8 @@ import java.util.concurrent.locks.ReentrantLock
  */
 class ApiWriteGoldenTest {
 
+    private val unsubscribeTransport = GoldenUnsubscribeTransport()
+
     @Test
     fun replaysServerWriteRoutes() {
         val seed = ApiSeed.load("write_seed")
@@ -65,7 +73,7 @@ class ApiWriteGoldenTest {
             // 本机模式没有管理密码，这里只补一个非空占位值，让 db_state 的 settings 键集合一致
             db.setSetting("admin_hash", LOCAL_MODE_ADMIN_HASH_PLACEHOLDER)
             val backend = RecordingSyncBackend(db)
-            val api = apiFor(db, seed, sync = backend)
+            val api = apiFor(db, seed, sync = backend, unsubscribeTransport = unsubscribeTransport)
             Golden.replay("api_write", cases) { case ->
                 if (case.fn == "request") requests++
                 if (case.fn == "db_state") dbStates++
@@ -118,6 +126,7 @@ class ApiWriteGoldenTest {
         case: GoldenCase,
     ): String? {
         val stubs = case.args["stubs"]?.jsonObject
+        unsubscribeTransport.mode = stubs?.strOrNull("unsubscribe") ?: "ok"
         backend.reset(
             probe = stubs?.strOrNull("probe") ?: "ok",
             serverAction = stubs?.strOrNull("server_action") ?: "all_ok",
@@ -201,7 +210,8 @@ class ApiWriteGoldenTest {
                       risk_level, risk_reasons, template_key, bill_tier, bill_facets,
                       bill_tier_locked, governance_version, governance_ministry,
                       governance_action, governance_source, governance_reason, governance_ts,
-                      unread, deleted_ts, flag_push
+                      unread, deleted_ts, flag_push, unsubscribe_kind,
+                      unsubscribe_target, unsubscribed_ts
                FROM messages ORDER BY id""",
         ).map { row ->
             linkedMapOf<String, Any?>(
@@ -227,6 +237,9 @@ class ApiWriteGoldenTest {
                 "unread" to row.long("unread"),
                 "deleted_ts" to row.double("deleted_ts"),
                 "flag_push" to row.long("flag_push"),
+                "unsubscribe_kind" to row.str("unsubscribe_kind"),
+                "unsubscribe_target" to row.str("unsubscribe_target"),
+                "unsubscribed_ts" to row.double("unsubscribed_ts"),
             )
         }
         val audit = db.query(
@@ -408,6 +421,21 @@ class ApiWriteGoldenTest {
             "notify_tg_token_enc", "notify_tg_token", "notify_onepush_enc",
             "google_oauth_client_secret_enc", "microsoft_oauth_client_secret_enc",
         )
+    }
+}
+
+/** 金标回放使用的网络桩；测试用例按 api_write.json 中的 mode 选择结果。 */
+private class GoldenUnsubscribeTransport : UnsubscribeTransport {
+    var mode: String = "ok"
+
+    override fun execute(url: String): UnsubscribeHttpResult {
+        val host = OneClickUnsubscribe.extractAsciiHost(url)
+        return when (mode) {
+            "blocked" -> throw UnsubscribeBlockedException(host, "解析到非公网或保留地址")
+            "timeout" -> throw UnsubscribeTimeoutException(host, "请求超时")
+            "upstream" -> throw UnsubscribeUpstreamException(host, "HTTP 503", statusCode = 503)
+            else -> UnsubscribeHttpResult(statusCode = 200, host = host)
+        }
     }
 }
 

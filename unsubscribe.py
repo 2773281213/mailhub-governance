@@ -8,7 +8,7 @@
 - 出站请求强制绕过系统/环境变量代理：仅解析一次 DNS，逐个校验返回 IP 均为公网全局单播地址
   （含 `::ffff:` 映射解包），随后按已校验的固定 IP 建立 TCP 连接，TLSv1.2+ 握手使用原始
   `ascii_host` 发送 SNI 并严格校验 SAN 证书，握手通过后才发送固定 26 字节请求体；
-- 不跟随任何 `3xx` 重定向，最多读取 4KB 响应；
+- 不跟随任何 `3xx` 重定向；只以最终状态行为准（跳过 1xx 临时响应），不读取响应体；
 - 审计、日志、异常消息与 HTTP 响应中只允许出现 `ascii_host`，绝不暴露路径或查询串中的退订令牌。
 """
 from __future__ import annotations
@@ -36,7 +36,6 @@ UNSUBSCRIBE_USER_AGENT = "MailHub-Unsubscribe/1.0"
 
 MAX_UNSUBSCRIBE_URL_LEN = 2048
 MAX_MAILTO_LEN = 512
-MAX_RESPONSE_BODY_BYTES = 4096
 DEFAULT_CONNECT_TIMEOUT = 5.0
 DEFAULT_IO_TIMEOUT = 5.0
 DEFAULT_TOTAL_TIMEOUT = 10.0
@@ -48,7 +47,8 @@ FAILURE_COOLDOWN_SECONDS = 10.0
 _ANGLE_TOKEN_RE = re.compile(r"<([^<>]+)>")
 _FOLD_WS_RE = re.compile(r"(?:\r\n|\r|\n)[ \t]+")
 _ASCII_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
-_NUMERIC_TLD_RE = re.compile(r"^(?:[0-9]+|0[xX][0-9a-fA-F]+)$")
+# 末段是纯数字或 0x 十六进制（含不带数字的 "0x"，WHATWG URL 把它当作 IPv4 数字 0）即视为 IP 字面量
+_NUMERIC_TLD_RE = re.compile(r"^(?:[0-9]+|0[xX][0-9a-fA-F]*)$")
 
 # 显式阻断的非公网 / 保留 / 特殊用途网段（与 Kotlin OneClickUnsubscribe 逐条对齐）
 _BLOCKED_IPV4_NETWORKS = (
@@ -77,6 +77,7 @@ _BLOCKED_IPV6_NETWORKS = (
     ipaddress.ip_network("2001::/23"),          # IETF 协议分配（含 2001::/32 Teredo）
     ipaddress.ip_network("2001:db8::/32"),      # 文档示例前缀
     ipaddress.ip_network("2002::/16"),          # 6to4 隧道前缀
+    ipaddress.ip_network("3fff::/20"),          # RFC 9637 文档示例前缀（显式列出，不依赖标准库版本）
     ipaddress.ip_network("fc00::/7"),           # 唯一本地地址 (ULA)
     ipaddress.ip_network("fe80::/10"),          # 链路本地地址
     ipaddress.ip_network("fec0::/10"),          # 已废弃站点本地地址
@@ -566,6 +567,8 @@ def build_default_ssl_context() -> ssl.SSLContext:
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.verify_mode = ssl.CERT_REQUIRED
     ctx.check_hostname = True
+    # 与 Kotlin StrictHostnameVerifier 一致：只认 SAN，证书没有 SAN 时绝不回退到 CN
+    ctx.hostname_checks_common_name = False
     return ctx
 
 
@@ -676,8 +679,9 @@ class _PinnedIpBackend(httpcore.NetworkBackend):
         last_timeout = False
         for ip_str, target_port in self._targets:
             family = socket.AF_INET6 if ":" in ip_str else socket.AF_INET
-            sock = socket.socket(family, socket.SOCK_STREAM)
+            sock = None
             try:
+                sock = socket.socket(family, socket.SOCK_STREAM)
                 if socket_options:
                     for opt in socket_options:
                         sock.setsockopt(*opt)
@@ -687,12 +691,14 @@ class _PinnedIpBackend(httpcore.NetworkBackend):
                 self.connected_targets.append((ip_str, target_port))
                 return _PinnedTlsStream(sock, deadline=self._deadline)
             except TimeoutError:
-                sock.close()
+                if sock is not None:
+                    sock.close()
                 last_timeout = True
                 if time.monotonic() >= self._deadline:
                     break
             except OSError:
-                sock.close()
+                if sock is not None:
+                    sock.close()
 
         if last_timeout:
             raise httpcore.ConnectTimeout("tcp connect timed out")
@@ -766,15 +772,11 @@ def execute_one_click(
         )
         resp = pool.handle_request(req)
         try:
+            # 与 Kotlin 一致：拿到最终状态行即止（httpcore 已跳过 1xx），不读取响应体
             status = int(resp.status)
-            read_bytes = 0
-            for chunk in resp.iter_stream():
-                read_bytes += len(chunk)
-                if read_bytes >= MAX_RESPONSE_BODY_BYTES:
-                    break
         finally:
             resp.close()
-    except (httpcore.ConnectTimeout, httpcore.ReadTimeout, httpcore.WriteTimeout, httpcore.PoolTimeout, TimeoutError):
+    except (httpcore.TimeoutException, TimeoutError):
         logger.warning("一键退订请求超时：host=%s", host)
         raise UnsubscribeTimeoutError(host, "请求超时") from None
     except httpcore.ConnectError as exc:
@@ -789,8 +791,11 @@ def execute_one_click(
             "无法直连目标服务器（安全策略已绕过系统代理直连固定公网 IP；"
             "若当前网络必须经代理出站，请在外部浏览器打开退订链接）",
         ) from None
-    except httpcore.HTTPError:
-        logger.warning("一键退订 HTTP 协议交互失败：host=%s", host)
+    except Exception as exc:  # noqa: BLE001 - 出站后的任何失败都必须映射成受控的 502
+        # httpcore 1.x 没有统一的 HTTPError 基类：协议错误（ProtocolError）、读写中断（NetworkError）、
+        # 畸形响应、ssl / OSError 都走这里。必须 from None 切断异常链——h11 的报错原文可能含响应头
+        # （如带令牌的 Location），不能让它进入 traceback 与日志；日志只记主机与异常类型。
+        logger.warning("一键退订 HTTP 协议交互失败：host=%s type=%s", host, type(exc).__name__)
         raise UnsubscribeUpstreamError(host, "上游响应协议异常") from None
     finally:
         _in_unsubscribe_http.reset(token)
@@ -877,6 +882,11 @@ class UnsubscribeThrottle:
             self._inflight.add(msg_id)
             self._recent_ts.append(now)
             return ThrottleVerdict(allowed=True)
+
+    def is_in_progress(self, msg_id: int) -> bool:
+        """先于幂等判断检查占用，覆盖网络完成到成功状态落库之间的竞态窗口。"""
+        with self._lock:
+            return msg_id in self._inflight
 
     def finish(self, msg_id: int, *, record_cooldown: bool) -> None:
         now = float(self._clock())

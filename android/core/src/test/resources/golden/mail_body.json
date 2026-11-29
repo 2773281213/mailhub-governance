@@ -3975,6 +3975,347 @@
   {
    "args": {
     "clock": 1700000000.0,
+    "file": "unsub_folded_headers.eml"
+   },
+   "expected": {
+    "attach_names": [],
+    "auth_results": "",
+    "body_html": "",
+    "body_text": "这是正文。",
+    "date_ts": 1730773800.0,
+    "has_attach": 0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "snippet": "这是正文。",
+    "subject": "Folded Unsubscribe Headers",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1
+   },
+   "fn": "parse_message",
+   "id": "parse-unsub_folded_headers"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_https_link_no_post.eml"
+   },
+   "expected": {
+    "attach_names": [],
+    "auth_results": "",
+    "body_html": "",
+    "body_text": "这是正文。",
+    "date_ts": 1730773800.0,
+    "has_attach": 0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "snippet": "这是正文。",
+    "subject": "Link Only Digest",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1
+   },
+   "fn": "parse_message",
+   "id": "parse-unsub_https_link_no_post"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_mailto_only.eml"
+   },
+   "expected": {
+    "attach_names": [],
+    "auth_results": "",
+    "body_html": "",
+    "body_text": "这是正文。",
+    "date_ts": 1730773800.0,
+    "has_attach": 0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "snippet": "这是正文。",
+    "subject": "Mailto Digest",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1
+   },
+   "fn": "parse_message",
+   "id": "parse-unsub_mailto_only"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_non_ascii_eszett_downgrade.eml"
+   },
+   "expected": {
+    "attach_names": [],
+    "auth_results": "",
+    "body_html": "",
+    "body_text": "这是正文。",
+    "date_ts": 1730773800.0,
+    "has_attach": 0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "snippet": "这是正文。",
+    "subject": "Eszett IDN Unsubscribe",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1
+   },
+   "fn": "parse_message",
+   "id": "parse-unsub_non_ascii_eszett_downgrade"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_non_ascii_idn_downgrade.eml"
+   },
+   "expected": {
+    "attach_names": [],
+    "auth_results": "",
+    "body_html": "",
+    "body_text": "这是正文。",
+    "date_ts": 1730773800.0,
+    "has_attach": 0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "snippet": "这是正文。",
+    "subject": "Non-ASCII IDN Unsubscribe",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1
+   },
+   "fn": "parse_message",
+   "id": "parse-unsub_non_ascii_idn_downgrade"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_one_click_ascii.eml"
+   },
+   "expected": {
+    "attach_names": [],
+    "auth_results": "",
+    "body_html": "",
+    "body_text": "这是正文。",
+    "date_ts": 1730773800.0,
+    "has_attach": 0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "snippet": "这是正文。",
+    "subject": "Weekly Digest",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1
+   },
+   "fn": "parse_message",
+   "id": "parse-unsub_one_click_ascii"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_one_click_mixed_case.eml"
+   },
+   "expected": {
+    "attach_names": [],
+    "auth_results": "",
+    "body_html": "",
+    "body_text": "这是正文。",
+    "date_ts": 1730773800.0,
+    "has_attach": 0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "snippet": "这是正文。",
+    "subject": "Mixed Case One Click",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1
+   },
+   "fn": "parse_message",
+   "id": "parse-unsub_one_click_mixed_case"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_one_click_punycode.eml"
+   },
+   "expected": {
+    "attach_names": [],
+    "auth_results": "",
+    "body_html": "",
+    "body_text": "这是正文。",
+    "date_ts": 1730773800.0,
+    "has_attach": 0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "snippet": "这是正文。",
+    "subject": "Punycode Digest",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1
+   },
+   "fn": "parse_message",
+   "id": "parse-unsub_one_click_punycode"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_rejected_credentials.eml"
+   },
+   "expected": {
+    "attach_names": [],
+    "auth_results": "",
+    "body_html": "",
+    "body_text": "这是正文。",
+    "date_ts": 1730773800.0,
+    "has_attach": 0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "snippet": "这是正文。",
+    "subject": "Credentials in unsubscribe URL",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1
+   },
+   "fn": "parse_message",
+   "id": "parse-unsub_rejected_credentials"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_rejected_ip_and_http.eml"
+   },
+   "expected": {
+    "attach_names": [],
+    "auth_results": "",
+    "body_html": "",
+    "body_text": "这是正文。",
+    "date_ts": 1730773800.0,
+    "has_attach": 0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "snippet": "这是正文。",
+    "subject": "Unsafe Unsubscribe Targets",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1
+   },
+   "fn": "parse_message",
+   "id": "parse-unsub_rejected_ip_and_http"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_rejected_ip_notations.eml"
+   },
+   "expected": {
+    "attach_names": [],
+    "auth_results": "",
+    "body_html": "",
+    "body_text": "这是正文。",
+    "date_ts": 1730773800.0,
+    "has_attach": 0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "snippet": "这是正文。",
+    "subject": "IP literal notations",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1
+   },
+   "fn": "parse_message",
+   "id": "parse-unsub_rejected_ip_notations"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
     "file": "utf8_b64_subject.eml"
    },
    "expected": {

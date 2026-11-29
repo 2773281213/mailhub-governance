@@ -52,6 +52,7 @@ import imap_idle  # noqa: E402
 import oauth_auth  # noqa: E402
 import sessions  # noqa: E402
 import sync  # noqa: E402
+import unsubscribe  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from security import hash_password  # noqa: E402
 
@@ -112,6 +113,19 @@ def _probe_stub(account, credential):
     if mode == "io":
         raise OSError("unexpected EOF")
     raise RuntimeError(f"未知的探测模式 {mode}")
+
+
+def _unsubscribe_stub(target_url: str):
+    """退订出站桩：按用例模拟公网成功、上游失败、超时或 SSRF 命中。"""
+    host = unsubscribe.extract_ascii_host(target_url)
+    mode = STUBS.get("unsubscribe", "ok")
+    if mode == "blocked":
+        raise unsubscribe.UnsubscribeBlockedError(host, "解析到非公网或保留地址")
+    if mode == "timeout":
+        raise unsubscribe.UnsubscribeTimeoutError(host, "请求超时")
+    if mode == "upstream":
+        raise unsubscribe.UnsubscribeUpstreamError(host, "HTTP 503", status_code=503)
+    return unsubscribe.UnsubscribeResponse(status_code=200, host=host)
 
 
 def _trigger_stub(acc_id: int, *, clear_backoff: bool = True):
@@ -504,6 +518,31 @@ CATEGORY_REQUESTS = [
      {"ids": [1, 4, 8], "category": "重要"}, {}, {}),
 ]
 
+# RFC 8058 单封退订：所有用例复用合成目标，网络出站由桩替代。
+# 只用通用用例跑完后仍存在的邮件（1/2/6/7/9，见 _phase5_unsubscribe_seed.py）；每条带上期望状态码，
+# 导出时核对，防止以后前置用例删掉邮件后把覆盖悄悄变成 404。
+# 6 号先测 SSRF 拦截（拦截不记失败冷却），再测超时。
+UNSUBSCRIBE_REQUESTS = [
+    ("unsubscribe_confirm_required", "POST", "/api/messages/1/unsubscribe",
+     {"confirmed": False}, {"unsubscribe": "ok"}, 409),
+    ("unsubscribe_success", "POST", "/api/messages/1/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "ok"}, 200),
+    ("unsubscribe_idempotent", "POST", "/api/messages/1/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "ok"}, 200),
+    ("unsubscribe_risk_forbidden", "POST", "/api/messages/2/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "ok"}, 403),
+    ("unsubscribe_unsupported", "POST", "/api/messages/7/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "ok"}, 400),
+    ("unsubscribe_upstream_failed", "POST", "/api/messages/9/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "upstream"}, 502),
+    ("unsubscribe_ssrf_blocked", "POST", "/api/messages/6/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "blocked"}, 403),
+    ("unsubscribe_timeout", "POST", "/api/messages/6/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "timeout"}, 504),
+    ("unsubscribe_missing", "POST", "/api/messages/9999/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "ok"}, 404),
+]
+
 
 def _set_stubs(stubs: dict) -> None:
     STUBS.clear()
@@ -594,7 +633,8 @@ def _export_db() -> dict:
                       risk_level, risk_reasons, template_key, bill_tier, bill_facets,
                       bill_tier_locked, governance_version, governance_ministry,
                       governance_action, governance_source, governance_reason, governance_ts,
-                      unread, deleted_ts, flag_push
+                      unread, deleted_ts, flag_push, unsubscribe_kind,
+                      unsubscribe_target, unsubscribed_ts
                FROM messages ORDER BY id""").fetchall():
         messages.append({
             "id": row["id"], "account_id": row["account_id"], "uid": row["uid"],
@@ -612,6 +652,9 @@ def _export_db() -> dict:
             "governance_ts": row["governance_ts"],
             "unread": row["unread"], "deleted_ts": row["deleted_ts"],
             "flag_push": row["flag_push"],
+            "unsubscribe_kind": row["unsubscribe_kind"],
+            "unsubscribe_target": row["unsubscribe_target"],
+            "unsubscribed_ts": row["unsubscribed_ts"],
         })
     audit = []
     for row in conn.execute(
@@ -675,6 +718,7 @@ def build_cases() -> list:
             mock.patch.object(sync, "forget_account", _forget_stub), \
             mock.patch.object(sync, "apply_server_action", _server_action_stub), \
             mock.patch.object(sync, "push_alerts", _push_alerts_stub), \
+            mock.patch.object(unsubscribe, "execute_one_click", _unsubscribe_stub), \
             mock.patch.object(imap_idle.manager, "reconcile", lambda: None), \
             mock.patch.object(imap_idle.manager, "stop_account", lambda *_a, **_kw: None):
         _seed_sync_status(seed)
@@ -682,6 +726,12 @@ def build_cases() -> list:
         _login(client)
         for case_id, method, path, body, stubs in REQUESTS:
             cases.append(_record(client, case_id, method, path, body, stubs))
+        for case_id, method, path, body, stubs, want in UNSUBSCRIBE_REQUESTS:
+            case = _record(client, case_id, method, path, body, stubs)
+            got = case["expected"]["status"]
+            if got != want:
+                raise AssertionError(f"{case_id}：期望状态码 {want}，实际 {got}（前置用例可能删掉了目标邮件）")
+            cases.append(case)
         cases.append(_db_state("db_state_after_accounts_and_batch"))
         for case_id, action, values in ACTIONS:
             if action != "settings":

@@ -179,7 +179,7 @@
     },
     {
      "name": "messages",
-     "sql": "CREATE TABLE messages(\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,\n  uid INTEGER NOT NULL,\n  msg_id TEXT DEFAULT '',\n  subject TEXT DEFAULT '',\n  sender_name TEXT DEFAULT '',\n  sender_addr TEXT DEFAULT '',\n  date_ts REAL DEFAULT 0,\n  snippet TEXT DEFAULT '',\n  body_text TEXT DEFAULT '',\n  body_html TEXT DEFAULT '',\n  category TEXT DEFAULT '未分类',\n  otp_code TEXT DEFAULT '',\n  importance INTEGER DEFAULT 0,\n  summary TEXT DEFAULT '',\n  ai_done INTEGER DEFAULT 0,\n  unread INTEGER DEFAULT 1,\n  has_attach INTEGER DEFAULT 0,\n  unsubscribe INTEGER DEFAULT 0,\n  created_ts REAL DEFAULT 0,\n  governance_version TEXT DEFAULT '',\n  governance_ministry TEXT DEFAULT '',\n  governance_action TEXT DEFAULT '',\n  governance_source TEXT DEFAULT '',\n  governance_reason TEXT DEFAULT '',\n  governance_ts REAL DEFAULT 0, to_addr TEXT DEFAULT '', deleted_ts REAL DEFAULT 0, risk_level TEXT DEFAULT 'none', risk_reasons TEXT DEFAULT '', confidence REAL DEFAULT 0, needs_review INTEGER DEFAULT 0, ai_reason TEXT DEFAULT '', ai_retry_count INTEGER DEFAULT 0, ai_retry_ts REAL DEFAULT 0, header_signals TEXT DEFAULT '{}', alert_ts REAL DEFAULT 0, template_key TEXT DEFAULT '', bill_tier TEXT DEFAULT '', bill_facets TEXT DEFAULT '{}', bill_tier_locked INTEGER DEFAULT 0, body_truncated INTEGER DEFAULT 0, flag_push INTEGER DEFAULT 0,\n  UNIQUE(account_id, uid)\n)",
+     "sql": "CREATE TABLE messages(\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,\n  uid INTEGER NOT NULL,\n  msg_id TEXT DEFAULT '',\n  subject TEXT DEFAULT '',\n  sender_name TEXT DEFAULT '',\n  sender_addr TEXT DEFAULT '',\n  date_ts REAL DEFAULT 0,\n  snippet TEXT DEFAULT '',\n  body_text TEXT DEFAULT '',\n  body_html TEXT DEFAULT '',\n  category TEXT DEFAULT '未分类',\n  otp_code TEXT DEFAULT '',\n  importance INTEGER DEFAULT 0,\n  summary TEXT DEFAULT '',\n  ai_done INTEGER DEFAULT 0,\n  unread INTEGER DEFAULT 1,\n  has_attach INTEGER DEFAULT 0,\n  unsubscribe INTEGER DEFAULT 0,\n  created_ts REAL DEFAULT 0,\n  governance_version TEXT DEFAULT '',\n  governance_ministry TEXT DEFAULT '',\n  governance_action TEXT DEFAULT '',\n  governance_source TEXT DEFAULT '',\n  governance_reason TEXT DEFAULT '',\n  governance_ts REAL DEFAULT 0, to_addr TEXT DEFAULT '', deleted_ts REAL DEFAULT 0, risk_level TEXT DEFAULT 'none', risk_reasons TEXT DEFAULT '', confidence REAL DEFAULT 0, needs_review INTEGER DEFAULT 0, ai_reason TEXT DEFAULT '', ai_retry_count INTEGER DEFAULT 0, ai_retry_ts REAL DEFAULT 0, header_signals TEXT DEFAULT '{}', alert_ts REAL DEFAULT 0, template_key TEXT DEFAULT '', bill_tier TEXT DEFAULT '', bill_facets TEXT DEFAULT '{}', bill_tier_locked INTEGER DEFAULT 0, body_truncated INTEGER DEFAULT 0, flag_push INTEGER DEFAULT 0, unsubscribe_kind TEXT DEFAULT '', unsubscribe_target TEXT DEFAULT '', unsubscribed_ts REAL DEFAULT 0,\n  UNIQUE(account_id, uid)\n)",
      "tbl_name": "messages",
      "type": "table"
     },
@@ -1314,7 +1314,7 @@
    },
    "expected": {
     "name": "messages",
-    "sql": "CREATE TABLE messages(\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,\n  uid INTEGER NOT NULL,\n  msg_id TEXT DEFAULT '',\n  subject TEXT DEFAULT '',\n  sender_name TEXT DEFAULT '',\n  sender_addr TEXT DEFAULT '',\n  date_ts REAL DEFAULT 0,\n  snippet TEXT DEFAULT '',\n  body_text TEXT DEFAULT '',\n  body_html TEXT DEFAULT '',\n  category TEXT DEFAULT '未分类',\n  otp_code TEXT DEFAULT '',\n  importance INTEGER DEFAULT 0,\n  summary TEXT DEFAULT '',\n  ai_done INTEGER DEFAULT 0,\n  unread INTEGER DEFAULT 1,\n  has_attach INTEGER DEFAULT 0,\n  unsubscribe INTEGER DEFAULT 0,\n  created_ts REAL DEFAULT 0,\n  governance_version TEXT DEFAULT '',\n  governance_ministry TEXT DEFAULT '',\n  governance_action TEXT DEFAULT '',\n  governance_source TEXT DEFAULT '',\n  governance_reason TEXT DEFAULT '',\n  governance_ts REAL DEFAULT 0, to_addr TEXT DEFAULT '', deleted_ts REAL DEFAULT 0, risk_level TEXT DEFAULT 'none', risk_reasons TEXT DEFAULT '', confidence REAL DEFAULT 0, needs_review INTEGER DEFAULT 0, ai_reason TEXT DEFAULT '', ai_retry_count INTEGER DEFAULT 0, ai_retry_ts REAL DEFAULT 0, header_signals TEXT DEFAULT '{}', alert_ts REAL DEFAULT 0, template_key TEXT DEFAULT '', bill_tier TEXT DEFAULT '', bill_facets TEXT DEFAULT '{}', bill_tier_locked INTEGER DEFAULT 0, body_truncated INTEGER DEFAULT 0, flag_push INTEGER DEFAULT 0,\n  UNIQUE(account_id, uid)\n)",
+    "sql": "CREATE TABLE messages(\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,\n  uid INTEGER NOT NULL,\n  msg_id TEXT DEFAULT '',\n  subject TEXT DEFAULT '',\n  sender_name TEXT DEFAULT '',\n  sender_addr TEXT DEFAULT '',\n  date_ts REAL DEFAULT 0,\n  snippet TEXT DEFAULT '',\n  body_text TEXT DEFAULT '',\n  body_html TEXT DEFAULT '',\n  category TEXT DEFAULT '未分类',\n  otp_code TEXT DEFAULT '',\n  importance INTEGER DEFAULT 0,\n  summary TEXT DEFAULT '',\n  ai_done INTEGER DEFAULT 0,\n  unread INTEGER DEFAULT 1,\n  has_attach INTEGER DEFAULT 0,\n  unsubscribe INTEGER DEFAULT 0,\n  created_ts REAL DEFAULT 0,\n  governance_version TEXT DEFAULT '',\n  governance_ministry TEXT DEFAULT '',\n  governance_action TEXT DEFAULT '',\n  governance_source TEXT DEFAULT '',\n  governance_reason TEXT DEFAULT '',\n  governance_ts REAL DEFAULT 0, to_addr TEXT DEFAULT '', deleted_ts REAL DEFAULT 0, risk_level TEXT DEFAULT 'none', risk_reasons TEXT DEFAULT '', confidence REAL DEFAULT 0, needs_review INTEGER DEFAULT 0, ai_reason TEXT DEFAULT '', ai_retry_count INTEGER DEFAULT 0, ai_retry_ts REAL DEFAULT 0, header_signals TEXT DEFAULT '{}', alert_ts REAL DEFAULT 0, template_key TEXT DEFAULT '', bill_tier TEXT DEFAULT '', bill_facets TEXT DEFAULT '{}', bill_tier_locked INTEGER DEFAULT 0, body_truncated INTEGER DEFAULT 0, flag_push INTEGER DEFAULT 0, unsubscribe_kind TEXT DEFAULT '', unsubscribe_target TEXT DEFAULT '', unsubscribed_ts REAL DEFAULT 0,\n  UNIQUE(account_id, uid)\n)",
     "table_info": [
      {
       "cid": 0,
@@ -1659,6 +1659,30 @@
       "notnull": 0,
       "pk": 0,
       "type": "INTEGER"
+     },
+     {
+      "cid": 43,
+      "dflt_value": "''",
+      "name": "unsubscribe_kind",
+      "notnull": 0,
+      "pk": 0,
+      "type": "TEXT"
+     },
+     {
+      "cid": 44,
+      "dflt_value": "''",
+      "name": "unsubscribe_target",
+      "notnull": 0,
+      "pk": 0,
+      "type": "TEXT"
+     },
+     {
+      "cid": 45,
+      "dflt_value": "0",
+      "name": "unsubscribed_ts",
+      "notnull": 0,
+      "pk": 0,
+      "type": "REAL"
      }
     ],
     "tbl_name": "messages",

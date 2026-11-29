@@ -112,6 +112,7 @@ REQUESTS = [
     ("method_not_allowed", "POST", "/api/messages", {}, {}),
 
     ("message_preview", "GET", "/api/messages/1", {"mark_read": "false"}, {}),
+    ("message_unsubscribe_fields", "GET", "/api/messages/2", {"mark_read": "false"}, {}),
     ("message_mark_read", "GET", "/api/messages/1", {}, {}),
     ("message_already_read", "GET", "/api/messages/1", {}, {}),
     ("message_missing", "GET", "/api/messages/9999", {}, {}),
