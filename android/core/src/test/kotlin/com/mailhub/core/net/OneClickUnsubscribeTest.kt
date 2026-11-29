@@ -116,6 +116,100 @@ class OneClickUnsubscribeTest {
     }
 
     @Test
+    fun hungDnsLookupTimesOutWithinBudgetAndResolvesOnce() {
+        val calls = AtomicInteger()
+        val release = java.util.concurrent.CountDownLatch(1)
+        val transport = OneClickUnsubscribeTransport(
+            dns = { _, _ ->
+                calls.incrementAndGet()
+                release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                listOf(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(93, -72, -40, 34)), 443))
+            },
+            dnsTimeoutMs = 200,
+        )
+        val started = System.nanoTime()
+        try {
+            transport.execute("https://list.shop.example/u?token=hung-dns")
+            throw AssertionError("DNS 卡死时必须按超时失败")
+        } catch (error: UnsubscribeTimeoutException) {
+            assertEquals("DNS 解析超时", error.reason)
+            assertFalse(error.message.orEmpty().contains("hung-dns"))
+        } finally {
+            release.countDown()
+        }
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+        assertTrue("应在 DNS 超时附近返回，实际 ${elapsedMs}ms", elapsedMs < 2_000)
+        assertEquals("超时后不重试，只解析一次", 1, calls.get())
+    }
+
+    @Test
+    fun dnsTimeoutIsCappedByTheTotalDeadline() {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val transport = OneClickUnsubscribeTransport(
+            dns = { _, _ ->
+                release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                emptyList()
+            },
+            dnsTimeoutMs = 5_000,
+            totalTimeoutMs = 200,
+        )
+        val started = System.nanoTime()
+        try {
+            transport.execute("https://list.shop.example/u")
+            throw AssertionError("总时限先到时必须按超时失败")
+        } catch (error: UnsubscribeTimeoutException) {
+            assertEquals("DNS 解析超时", error.reason)
+        } finally {
+            release.countDown()
+        }
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 2_000)
+    }
+
+    @Test
+    fun nat64WellKnownPrefixIsJudgedByTheEmbeddedIpv4() {
+        fun nat64(a: Int, b: Int, c: Int, d: Int): InetAddress = InetAddress.getByAddress(
+            byteArrayOf(0, 0x64, 0xFF.toByte(), 0x9B.toByte(), 0, 0, 0, 0, 0, 0, 0, 0,
+                a.toByte(), b.toByte(), c.toByte(), d.toByte()),
+        )
+        assertTrue(OneClickUnsubscribe.isPublicInetAddress(nat64(93, 184, 216, 34)))
+        assertTrue(OneClickUnsubscribe.isPublicInetAddress(nat64(8, 8, 8, 8)))
+        for (blocked in listOf(listOf(127, 0, 0, 1), listOf(10, 0, 0, 1), listOf(169, 254, 169, 254),
+            listOf(100, 64, 0, 1), listOf(192, 168, 1, 1), listOf(0, 0, 0, 0), listOf(224, 0, 0, 1))) {
+            assertFalse("内嵌 $blocked 必须拒绝",
+                OneClickUnsubscribe.isPublicInetAddress(nat64(blocked[0], blocked[1], blocked[2], blocked[3])))
+        }
+        // 本地 NAT64 前缀 64:ff9b:1::/48 映射方式不定，内嵌公网也整段拒绝
+        val localUse = InetAddress.getByAddress(
+            byteArrayOf(0, 0x64, 0xFF.toByte(), 0x9B.toByte(), 0, 1, 0, 0, 0, 0, 0, 0, 8, 8, 8, 8),
+        )
+        assertFalse(OneClickUnsubscribe.isPublicInetAddress(localUse))
+    }
+
+    @Test
+    fun dns64MixedAnswersStillRejectTheWholeSet() {
+        val connects = AtomicInteger()
+        fun nat64(d: ByteArray) = InetAddress.getByAddress(
+            byteArrayOf(0, 0x64, 0xFF.toByte(), 0x9B.toByte(), 0, 0, 0, 0, 0, 0, 0, 0) + d,
+        )
+        val transport = OneClickUnsubscribeTransport(
+            dns = { _, _ ->
+                listOf(
+                    InetSocketAddress(nat64(byteArrayOf(93, -72, -40, 34)), 443),
+                    InetSocketAddress(nat64(byteArrayOf(127, 0, 0, 1)), 443),
+                )
+            },
+            onTargetConnected = { connects.incrementAndGet() },
+        )
+        try {
+            transport.execute("https://list.shop.example/u")
+            throw AssertionError("内嵌私网的合成地址必须整批拒绝")
+        } catch (error: UnsubscribeBlockedException) {
+            assertEquals("list.shop.example", error.host)
+        }
+        assertEquals(0, connects.get())
+    }
+
+    @Test
     fun scopedAndMappedIpv6AnswersAreClassifiedLikePython() {
         val linkLocalScoped = Inet6Address.getByAddress(
             null,

@@ -17,8 +17,13 @@ import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Logger
 import javax.net.ssl.HostnameVerifier
@@ -38,7 +43,8 @@ import kotlin.math.ceil
  * - `one_click` 只接受**纯 ASCII 主机名**（含头里原本写成 `xn--` 的 Punycode 标签），不做任何 IDNA 转换；
  *   含非 ASCII 字符的原始主机名一律降级为只读 `https_link`；
  * - 拒绝 IP 字面量（IPv4/IPv6/简写/十六进制/整数字面量）、非 `https`、含 `userinfo`、非 `443` 端口；
- * - 单次 DNS 解析后逐个校验返回地址均为公网全局单播 IP（含 `::ffff:` 映射解包），任一命中保留网段即整批拦截；
+ * - 单次 DNS 解析（受独立超时与总截止时间约束）后逐个校验返回地址均为公网全局单播 IP（`::ffff:` 映射与
+ *   RFC 6052 NAT64 知名前缀 `64:ff9b::/96` 均取出内嵌 IPv4 按 IPv4 规则校验），任一命中保留网段即整批拦截；
  * - 使用 `Socket(Proxy.NO_PROXY)` 直连已校验的固定 IP（绕过系统代理、消除二次解析重绑定窗口）；
  * - 仅启用 `TLSv1.2` / `TLSv1.3`，显式设置 `SNIHostName(asciiHost)`，必须在 `startHandshake()` 完成且
  *   [StrictHostnameVerifier] 校验通过之后才写出任何 HTTP 请求字节；
@@ -56,6 +62,7 @@ object OneClickUnsubscribe {
     const val MAX_UNSUBSCRIBE_URL_LEN: Int = 2048
     const val MAX_MAILTO_LEN: Int = 512
     const val MAX_RESPONSE_BYTES: Int = 4096
+    const val DEFAULT_DNS_TIMEOUT_MS: Int = 5_000
     const val DEFAULT_CONNECT_TIMEOUT_MS: Int = 5_000
     const val DEFAULT_IO_TIMEOUT_MS: Int = 5_000
     const val DEFAULT_TOTAL_TIMEOUT_MS: Int = 10_000
@@ -117,7 +124,6 @@ object OneClickUnsubscribe {
     // 与 Python unsubscribe._BLOCKED_IPV6_NETWORKS 逐条一致
     private val BLOCKED_IPV6_CIDRS = listOf(
         ipv6Cidr("::", 96),
-        ipv6Cidr("64:ff9b::", 96),
         ipv6Cidr("64:ff9b:1::", 48),
         ipv6Cidr("100::", 64),
         ipv6Cidr("2001::", 23),
@@ -129,6 +135,9 @@ object OneClickUnsubscribe {
         ipv6Cidr("fec0::", 10),
         ipv6Cidr("ff00::", 8),
     )
+
+    // 与 Python unsubscribe._NAT64_WELL_KNOWN_PREFIX 一致：不整段拒绝，取低 32 位内嵌 IPv4 按 IPv4 规则校验
+    private val NAT64_WELL_KNOWN_PREFIX = ipv6Cidr("64:ff9b::", 96)
 
     // ---------- 原始邮件头 UTF-8 提取（与 Python extract_unsubscribe_raw_headers 对齐） ----------
 
@@ -490,11 +499,21 @@ object OneClickUnsubscribe {
         return bytes.copyOfRange(12, 16)
     }
 
+    /** RFC 6052 知名前缀 `64:ff9b::/96` 内的地址返回低 32 位内嵌的 IPv4，否则返回 null。 */
+    internal fun unwrapNat64WellKnownBytes(bytes: ByteArray): ByteArray? {
+        if (bytes.size != 16 || !NAT64_WELL_KNOWN_PREFIX.contains(bytes)) return null
+        return bytes.copyOfRange(12, 16)
+    }
+
     internal fun isPublicIpv6Bytes(bytes: ByteArray): Boolean {
         if (bytes.size != 16) return false
         val mappedV4 = unwrapIpv4MappedBytes(bytes)
         if (mappedV4 != null) {
             return isPublicIpv4Bytes(mappedV4)
+        }
+        val nat64V4 = unwrapNat64WellKnownBytes(bytes)
+        if (nat64V4 != null) {
+            return isPublicIpv4Bytes(nat64V4)
         }
         if (BLOCKED_IPV6_CIDRS.any { it.contains(bytes) }) {
             return false
@@ -613,6 +632,7 @@ class OneClickUnsubscribeTransport(
     private val ipValidator: (InetAddress) -> Boolean = OneClickUnsubscribe::isPublicInetAddress,
     private val sslSocketFactoryProvider: () -> SSLSocketFactory = OneClickUnsubscribe::defaultTlsSocketFactory,
     private val hostnameVerifier: HostnameVerifier = StrictHostnameVerifier,
+    private val dnsTimeoutMs: Int = OneClickUnsubscribe.DEFAULT_DNS_TIMEOUT_MS,
     private val connectTimeoutMs: Int = OneClickUnsubscribe.DEFAULT_CONNECT_TIMEOUT_MS,
     private val totalTimeoutMs: Int = OneClickUnsubscribe.DEFAULT_TOTAL_TIMEOUT_MS,
     private val ioTimeoutMs: Int = OneClickUnsubscribe.DEFAULT_IO_TIMEOUT_MS,
@@ -627,7 +647,7 @@ class OneClickUnsubscribeTransport(
         val host = parsed.asciiHost
         val deadlineNanos = nanoClock() + totalTimeoutMs.toLong() * 1_000_000L
 
-        val pinnedTargets = resolvePinnedTargets(host, parsed.port)
+        val pinnedTargets = resolvePinnedTargets(host, parsed.port, deadlineNanos)
         val rawSocket = connectPinnedSocket(host, pinnedTargets, deadlineNanos)
 
         // 看门狗：SO_TIMEOUT 只约束单次底层 read，对方逐字节滴灌就能无限拖长握手或单个 TLS 记录。
@@ -783,9 +803,36 @@ class OneClickUnsubscribeTransport(
         }
     }
 
-    private fun resolvePinnedTargets(asciiHost: String, port: Int): List<InetSocketAddress> {
+    /**
+     * 在守护线程里调用一次 [UnsubscribeDns]，最多等待 [timeoutMs] 毫秒。
+     *
+     * `InetAddress.getAllByName` 没有超时参数，递归解析器无响应时会一直阻塞；超时后不再等待也不重试，
+     * 迟到的结果直接丢弃——整个请求仍然只解析一次。线程是守护线程，卡死的解析不会拖住进程退出。
+     */
+    private fun lookupWithTimeout(asciiHost: String, port: Int, timeoutMs: Int): List<InetSocketAddress> {
+        val future = DNS_EXECUTOR.submit(Callable { dns.lookup(asciiHost, port) })
+        try {
+            return future.get(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            future.cancel(true)
+            throw SocketTimeoutException("dns resolution timed out")
+        } catch (_: InterruptedException) {
+            future.cancel(true)
+            Thread.currentThread().interrupt()
+            throw SocketTimeoutException("dns resolution interrupted")
+        } catch (e: ExecutionException) {
+            when (val cause = e.cause) {
+                is IOException -> throw cause
+                is RuntimeException -> throw cause
+                is Error -> throw cause
+                else -> throw IOException("dns resolution failed")
+            }
+        }
+    }
+
+    private fun resolvePinnedTargets(asciiHost: String, port: Int, deadlineNanos: Long): List<InetSocketAddress> {
         val rawTargets = try {
-            dns.lookup(asciiHost, port)
+            lookupWithTimeout(asciiHost, port, remainingMillis(deadlineNanos, dnsTimeoutMs))
         } catch (_: SocketTimeoutException) {
             throw UnsubscribeTimeoutException(asciiHost, "DNS 解析超时")
         } catch (_: UnknownHostException) {
@@ -881,6 +928,13 @@ class OneClickUnsubscribeTransport(
         const val DIRECT_CONNECT_FAILURE: String =
             "无法直连目标服务器（安全策略已绕过系统代理直连固定公网 IP；" +
                 "若当前网络必须经代理出站，请在外部浏览器打开退订链接）"
+
+        /** DNS 解析线程：按需创建的守护线程，空闲 60 秒回收；卡死的解析不会阻止进程退出。 */
+        val DNS_EXECUTOR: ExecutorService by lazy {
+            Executors.newCachedThreadPool { runnable ->
+                Thread(runnable, "mailhub-unsubscribe-dns").apply { isDaemon = true }
+            }
+        }
 
         /** 总截止时间看门狗：单个守护线程，取消的任务立即移出队列。 */
         val DEADLINE_WATCHDOG: ScheduledThreadPoolExecutor by lazy {

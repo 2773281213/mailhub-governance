@@ -43,6 +43,13 @@ def _boundary_ips() -> list[str]:
     samples_v4 = ["1.1.1.1", "8.8.8.8", "93.184.216.34", "223.255.255.255", "255.255.255.255"]
     samples_v6 = ["2001:4860:4860::8888", "2606:4700:4700::1111", "2400:cb00::1", "3fff::1",
                   "4000::1", "1000::1", "fe00::1", "::"]
+    # NAT64 知名前缀 64:ff9b::/96 按内嵌 IPv4 判定：公网放行，私网 / 环回 / 元数据 / CGNAT 拒绝；
+    # 前缀本身的首末地址与外侧邻居、以及本地前缀 64:ff9b:1::/48 内的公网内嵌地址也一并钉住。
+    samples_nat64 = ["64:ff9b::808:808", "64:ff9b::5db8:d822", "64:ff9b::a00:1", "64:ff9b::7f00:1",
+                     "64:ff9b::a9fe:a9fe", "64:ff9b::c0a8:101", "64:ff9b::6440:1", "64:ff9b::e000:1",
+                     "64:ff9b::", "64:ff9b::ffff:ffff", "64:ff9a:ffff:ffff:ffff:ffff:ffff:ffff",
+                     "64:ff9b::1:0:0", "64:ff9b:1::808:808"]
+    samples_v6 += samples_nat64
     v4 = [ip for ip in out if ":" not in ip] + samples_v4
     mapped = [f"::ffff:{ip}" for ip in v4]
     seen: set[str] = set()

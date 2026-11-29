@@ -474,38 +474,6 @@
   },
   {
    "args": {
-    "ip": "64:ff9a:ffff:ffff:ffff:ffff:ffff:ffff"
-   },
-   "expected": false,
-   "fn": "is_public_ip",
-   "id": "ip:64:ff9a:ffff:ffff:ffff:ffff:ffff:ffff"
-  },
-  {
-   "args": {
-    "ip": "64:ff9b::"
-   },
-   "expected": false,
-   "fn": "is_public_ip",
-   "id": "ip:64:ff9b::"
-  },
-  {
-   "args": {
-    "ip": "64:ff9b::ffff:ffff"
-   },
-   "expected": false,
-   "fn": "is_public_ip",
-   "id": "ip:64:ff9b::ffff:ffff"
-  },
-  {
-   "args": {
-    "ip": "64:ff9b::1:0:0"
-   },
-   "expected": false,
-   "fn": "is_public_ip",
-   "id": "ip:64:ff9b::1:0:0"
-  },
-  {
-   "args": {
     "ip": "64:ff9b:0:ffff:ffff:ffff:ffff:ffff"
    },
    "expected": false,
@@ -863,6 +831,110 @@
    "expected": false,
    "fn": "is_public_ip",
    "id": "ip:fe00::1"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b::808:808"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b::808:808"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b::5db8:d822"
+   },
+   "expected": true,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b::5db8:d822"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b::a00:1"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b::a00:1"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b::7f00:1"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b::7f00:1"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b::a9fe:a9fe"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b::a9fe:a9fe"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b::c0a8:101"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b::c0a8:101"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b::6440:1"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b::6440:1"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b::e000:1"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b::e000:1"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b::"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b::"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b::ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b::ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "64:ff9a:ffff:ffff:ffff:ffff:ffff:ffff"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9a:ffff:ffff:ffff:ffff:ffff:ffff"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b::1:0:0"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b::1:0:0"
+  },
+  {
+   "args": {
+    "ip": "64:ff9b:1::808:808"
+   },
+   "expected": false,
+   "fn": "is_public_ip",
+   "id": "ip:64:ff9b:1::808:808"
   },
   {
    "args": {

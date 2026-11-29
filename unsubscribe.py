@@ -5,8 +5,9 @@
   且主机名为纯 ASCII 域名（含已编码的 `xn--` Punycode 标签）时提供 `one_click`；
 - 原始含非 ASCII 字符的国际化主机名不做 IDNA 转换，一律降级为只读 `https_link`；
 - 拒绝 IP 字面量（IPv4/IPv6/整数/十六进制）、非 `https`、含账号密码、非 443 端口的 URL；
-- 出站请求强制绕过系统/环境变量代理：仅解析一次 DNS，逐个校验返回 IP 均为公网全局单播地址
-  （含 `::ffff:` 映射解包），随后按已校验的固定 IP 建立 TCP 连接，TLSv1.2+ 握手使用原始
+- 出站请求强制绕过系统/环境变量代理：仅解析一次 DNS（受独立超时与总时限约束），逐个校验返回
+  IP 均为公网全局单播地址（`::ffff:` 映射与 RFC 6052 NAT64 知名前缀 `64:ff9b::/96` 均解出内嵌
+  IPv4 后按 IPv4 规则校验），随后按已校验的固定 IP 建立 TCP 连接，TLSv1.2+ 握手使用原始
   `ascii_host` 发送 SNI 并严格校验 SAN 证书，握手通过后才发送固定 26 字节请求体；
 - 不跟随任何 `3xx` 重定向；只以最终状态行为准（跳过 1xx 临时响应），不读取响应体；
 - 审计、日志、异常消息与 HTTP 响应中只允许出现 `ascii_host`，绝不暴露路径或查询串中的退订令牌。
@@ -36,6 +37,7 @@ UNSUBSCRIBE_USER_AGENT = "MailHub-Unsubscribe/1.0"
 
 MAX_UNSUBSCRIBE_URL_LEN = 2048
 MAX_MAILTO_LEN = 512
+DEFAULT_DNS_TIMEOUT = 5.0
 DEFAULT_CONNECT_TIMEOUT = 5.0
 DEFAULT_IO_TIMEOUT = 5.0
 DEFAULT_TOTAL_TIMEOUT = 10.0
@@ -71,8 +73,7 @@ _BLOCKED_IPV4_NETWORKS = (
 
 _BLOCKED_IPV6_NETWORKS = (
     ipaddress.ip_network("::/96"),              # 含 ::、::1 与兼容映射
-    ipaddress.ip_network("64:ff9b::/96"),       # RFC 6052 NAT64 知名前缀
-    ipaddress.ip_network("64:ff9b:1::/48"),     # RFC 8215 本地 NAT64 前缀
+    ipaddress.ip_network("64:ff9b:1::/48"),     # RFC 8215 本地 NAT64 前缀（映射方式不定，整段拒绝）
     ipaddress.ip_network("100::/64"),           # RFC 6666 丢弃前缀
     ipaddress.ip_network("2001::/23"),          # IETF 协议分配（含 2001::/32 Teredo）
     ipaddress.ip_network("2001:db8::/32"),      # 文档示例前缀
@@ -83,6 +84,11 @@ _BLOCKED_IPV6_NETWORKS = (
     ipaddress.ip_network("fec0::/10"),          # 已废弃站点本地地址
     ipaddress.ip_network("ff00::/8"),           # 组播
 )
+
+# RFC 6052 NAT64 知名前缀：IPv6-only 网络（DNS64 / 464XLAT）会把只有 A 记录的域名合成成
+# 64:ff9b::a.b.c.d。不能整段拒绝（否则这类网络上的退订全部失败），而是取出低 32 位内嵌的
+# IPv4 按 IPv4 规则校验：内嵌私网 / 环回 / 元数据地址照样拒绝。连接时仍连这个 IPv6 地址，由网关转换。
+_NAT64_WELL_KNOWN_PREFIX = ipaddress.ip_network("64:ff9b::/96")
 
 _in_unsubscribe_http: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "mailhub_in_unsubscribe_http", default=False
@@ -480,7 +486,7 @@ def _is_public_ipv4(v4: ipaddress.IPv4Address) -> bool:
 
 
 def is_public_ip(ip_text: str) -> bool:
-    """判断 IP 字符串是否为允许出站直连的公网全局单播地址（含 `::ffff:` 映射解包）。"""
+    """判断 IP 字符串是否为允许出站直连的公网全局单播地址（含 `::ffff:` 与 NAT64 知名前缀解包）。"""
     if not ip_text or "%" in ip_text:
         return False
     try:
@@ -495,11 +501,41 @@ def is_public_ip(ip_text: str) -> bool:
     if ip_obj.ipv4_mapped is not None:
         return _is_public_ipv4(ip_obj.ipv4_mapped)
 
+    # 64:ff9b::a.b.c.d（RFC 6052 知名前缀）取低 32 位内嵌 IPv4 校验
+    if ip_obj in _NAT64_WELL_KNOWN_PREFIX:
+        return _is_public_ipv4(ipaddress.IPv4Address(int(ip_obj) & 0xFFFFFFFF))
+
     for net in _BLOCKED_IPV6_NETWORKS:
         if ip_obj in net:
             return False
 
     return not (not ip_obj.is_global or ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_multicast or ip_obj.is_reserved or ip_obj.is_unspecified or ip_obj.is_site_local)
+
+
+def _resolve_with_timeout(resolver, ascii_host: str, port: int, timeout: float):
+    """在守护线程里调用一次解析器，最多等待 `timeout` 秒。
+
+    `getaddrinfo` 本身没有超时参数，递归解析器无响应时会一直阻塞。这里用守护线程而不是线程池：
+    线程池的工作线程会在解释器退出时被等待，卡死的解析会拖住服务关闭；守护线程不会。
+    超时后不再等待也不重试，迟到的结果直接丢弃——整个请求仍然只解析一次。
+    """
+    outcome: dict[str, typing.Any] = {}
+    done = threading.Event()
+
+    def _run() -> None:
+        try:
+            outcome["infos"] = resolver(ascii_host, port, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        except BaseException as exc:  # noqa: BLE001 - 原样转交给调用线程处理
+            outcome["error"] = exc
+        finally:
+            done.set()
+
+    threading.Thread(target=_run, name="mailhub-unsubscribe-dns", daemon=True).start()
+    if not done.wait(max(0.0, timeout)):
+        raise TimeoutError("dns resolution timed out")
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["infos"]
 
 
 def resolve_pinned_targets(
@@ -508,13 +544,18 @@ def resolve_pinned_targets(
     *,
     resolver=socket.getaddrinfo,
     ip_validator=is_public_ip,
+    timeout: float | None = None,
 ) -> list[tuple[str, int]]:
     """仅执行一次 DNS 解析并校验全部返回地址均为公网单播 IP。
 
     只要任一返回记录命中私网/保留地址，立即整批拦截，封死混合记录与 DNS 重绑定攻击。
+    给出 `timeout` 时解析受该时限约束（超时按「DNS 解析超时」处理）。
     """
     try:
-        infos = resolver(ascii_host, port, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        if timeout is None:
+            infos = resolver(ascii_host, port, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        else:
+            infos = _resolve_with_timeout(resolver, ascii_host, port, timeout)
     except TimeoutError:
         raise UnsubscribeTimeoutError(ascii_host, "DNS 解析超时") from None
     except OSError:
@@ -711,6 +752,7 @@ def execute_one_click(
     resolver=socket.getaddrinfo,
     ip_validator=is_public_ip,
     ssl_context: ssl.SSLContext | None = None,
+    dns_timeout: float = DEFAULT_DNS_TIMEOUT,
     connect_timeout: float = DEFAULT_CONNECT_TIMEOUT,
     io_timeout: float = DEFAULT_IO_TIMEOUT,
     total_timeout: float = DEFAULT_TOTAL_TIMEOUT,
@@ -718,6 +760,7 @@ def execute_one_click(
     """执行 RFC 8058 一键退订 POST 请求。
 
     仅返回或抛出含 `ascii_host` 的结果/异常，绝不在日志或异常中输出 URL 路径与查询串。
+    DNS 解析计入总时限：最多等 `dns_timeout` 秒，且不超过剩余总时长。
     """
     parsed = validate_one_click_url(url)
     host = parsed.ascii_host
@@ -728,6 +771,7 @@ def execute_one_click(
         parsed.port,
         resolver=resolver,
         ip_validator=ip_validator,
+        timeout=min(dns_timeout, max(0.0, deadline - time.monotonic())),
     )
 
     ctx = build_default_ssl_context() if ssl_context is None else ssl_context

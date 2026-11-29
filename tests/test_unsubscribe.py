@@ -388,8 +388,15 @@ def test_mail_client_parse_message_handles_raw_utf8_smptutf8_unsubscribe_header(
         "::ffff:169.254.169.254",
         "::ffff:172.16.0.1",
         "::ffff:192.168.1.1",
-        "64:ff9b::127.0.0.1",
+        "64:ff9b::127.0.0.1",          # NAT64 知名前缀：按内嵌 IPv4 判定
+        "64:ff9b::10.0.0.1",
+        "64:ff9b::100.64.0.1",
+        "64:ff9b::169.254.169.254",
+        "64:ff9b::192.168.1.1",
+        "64:ff9b::0.0.0.0",
+        "64:ff9b::224.0.0.1",
         "64:ff9b:1::10.0.0.1",
+        "64:ff9b:1::8.8.8.8",         # 本地 NAT64 前缀映射方式不定：内嵌公网也整段拒绝
         "100::1",
         "2001::1",
         "2001:db8::1",
@@ -424,6 +431,8 @@ def test_ssrf_ip_matrix_blocks_all_non_public_addresses(blocked_ip: str):
         ("1.1.1.1", "1.1.1.1"),
         ("::ffff:93.184.216.34", "93.184.216.34"),
         ("2606:2800:220:1:248:1893:25c8:1946", "2606:2800:220:1:248:1893:25c8:1946"),
+        # DNS64 合成地址：内嵌公网 IPv4 放行，但仍连 IPv6 地址本身（由 NAT64 网关转换）
+        ("64:ff9b::93.184.216.34", "64:ff9b::5db8:d822"),
     ],
 )
 def test_ssrf_ip_matrix_allows_global_unicast_and_rejects_mixed_records(
@@ -450,6 +459,80 @@ def test_ssrf_ip_matrix_allows_global_unicast_and_rejects_mixed_records(
         unsubscribe.resolve_pinned_targets(
             "list.shop.example", 443, resolver=_mixed_resolver
         )
+
+
+def test_dns64_mixed_records_reject_embedded_private_address():
+    """DNS64 网络上一条内嵌公网、一条内嵌私网的合成地址，仍按「任一非公网即整批拒绝」处理。"""
+
+    def _resolver(_host, port, *_args):
+        return [
+            (socket.AF_INET6, socket.SOCK_STREAM, 0, "", ("64:ff9b::5db8:d822", port, 0, 0)),
+            (socket.AF_INET6, socket.SOCK_STREAM, 0, "", ("64:ff9b::7f00:1", port, 0, 0)),
+        ]
+
+    with pytest.raises(unsubscribe.UnsubscribeBlockedError):
+        unsubscribe.resolve_pinned_targets("list.shop.example", 443, resolver=_resolver)
+
+
+def test_hung_dns_resolution_times_out_within_budget_and_resolves_once():
+    """解析器卡死时按 DNS 超时失败（映射为 504），不会无限阻塞，也不会二次解析。"""
+    calls = []
+    release = threading.Event()
+
+    def _hung_resolver(host, port, *_args):
+        calls.append(host)
+        release.wait(5.0)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("93.184.216.34", port))]
+
+    started = time.monotonic()
+    try:
+        with pytest.raises(unsubscribe.UnsubscribeTimeoutError) as excinfo:
+            unsubscribe.execute_one_click(
+                "https://list.shop.example/unsub?token=SECRET-TOKEN",
+                resolver=_hung_resolver,
+                dns_timeout=0.2,
+            )
+    finally:
+        release.set()
+    elapsed = time.monotonic() - started
+
+    assert elapsed < 2.0
+    assert calls == ["list.shop.example"]
+    assert "DNS 解析超时" in str(excinfo.value)
+    assert "SECRET-TOKEN" not in str(excinfo.value)
+
+
+def test_dns_timeout_is_capped_by_remaining_total_deadline():
+    """DNS 超时不超过总时限：总时限比 DNS 超时更短时，以总时限为准。"""
+    release = threading.Event()
+
+    def _hung_resolver(_host, port, *_args):
+        release.wait(5.0)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("93.184.216.34", port))]
+
+    started = time.monotonic()
+    try:
+        with pytest.raises(unsubscribe.UnsubscribeTimeoutError):
+            unsubscribe.execute_one_click(
+                "https://list.shop.example/unsub",
+                resolver=_hung_resolver,
+                dns_timeout=5.0,
+                total_timeout=0.2,
+            )
+    finally:
+        release.set()
+    assert time.monotonic() - started < 2.0
+
+
+def test_dns_resolver_errors_pass_through_the_timeout_wrapper():
+    def _failing_resolver(*_args):
+        raise socket.gaierror("no such host")
+
+    with pytest.raises(unsubscribe.UnsubscribeUpstreamError) as excinfo:
+        unsubscribe.resolve_pinned_targets(
+            "list.shop.example", 443, resolver=_failing_resolver, timeout=1.0
+        )
+    assert "DNS 解析失败" in str(excinfo.value)
 
 
 # ---------- 3. 计数型 DNS 重绑定防护 + 本地自签 TLS 桩端到端测试 ----------

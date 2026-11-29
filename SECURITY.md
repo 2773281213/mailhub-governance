@@ -163,8 +163,8 @@ medium/high 风险邮件强制归入「可疑」分类并进入只读风险观�
 ### RFC 8058 一键退订
 
 - 仅对同时含有效 `List-Unsubscribe` HTTPS 目标与 `List-Unsubscribe-Post: List-Unsubscribe=One-Click` 的低风险邮件开放一键退订。只接受 ASCII 主机名（原始 `xn--` punycode 可用，不做 IDNA 转换）；非 ASCII 主机只允许作为只读外部链接展示。拒绝 IP 字面量、非 HTTPS、userinfo 和非 443 端口。
-- 请求前只解析一次 DNS，并拒绝任何非公网 IPv4/IPv6 记录；包括 IPv4 映射 IPv6。使用已校验 IP 直连，不经系统或环境代理；TLS 使用域名 SNI 并核对证书 SAN，握手和主机校验通过后才发送固定 RFC 8058 POST。拒绝重定向，不跟随 `3xx`。
-- 传输边界：只允许 TLSv1.2/1.3；连接超时 5 秒、整次请求总时限 10 秒（超时返回 504，上游失败返回 502）；请求体固定为 26 字节 `List-Unsubscribe=One-Click` 并带 `Connection: close`；只解析响应状态行，最多读取 4KB。
+- 请求前只解析一次 DNS（最多等 5 秒，并计入整次请求的总时限），并拒绝任何非公网 IPv4/IPv6 记录；IPv4 映射 IPv6（`::ffff:`）与 NAT64 知名前缀（`64:ff9b::/96`，DNS64 / 464XLAT 网络合成的地址）都取出内嵌 IPv4 按 IPv4 规则判定，内嵌私网、环回或元数据地址同样拒绝；本地 NAT64 前缀 `64:ff9b:1::/48` 映射方式不定，整段拒绝。使用已校验 IP 直连，不经系统或环境代理；TLS 使用域名 SNI 并核对证书 SAN，握手和主机校验通过后才发送固定 RFC 8058 POST。拒绝重定向，不跟随 `3xx`。
+- 传输边界：只允许 TLSv1.2/1.3；DNS 解析超时 5 秒、连接超时 5 秒、整次请求总时限 10 秒（含 DNS）（超时返回 504，上游失败返回 502）；请求体固定为 26 字节 `List-Unsubscribe=One-Click` 并带 `Connection: close`；只解析响应状态行，最多读取 4KB。
 - 频率与幂等：必须单封二次确认（未确认返回 409 `code=confirm_required`）；同一封邮件并发请求返回 409 `code=in_progress`；已退订的邮件幂等返回 `already_unsubscribed`；全局每 60 秒最多 10 次，单封失败后冷却 10 秒，超限返回 429 并带 `Retry-After`。
 - 隐私：请求会让对方服务器看到发起方的公网 IP（连接服务器模式为 MailHub 服务器，本机模式为手机），并确认该邮箱收到过这封邮件；确认弹窗会写明这一点。
 - 退订 URL 的路径和查询串可能带识别令牌，只用于完成该请求；应用日志、审计、异常与 HTTP 错误响应不记录或回显这些部分，错误信息最多包含 ASCII 主机名。
