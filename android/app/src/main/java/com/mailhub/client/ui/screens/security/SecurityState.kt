@@ -149,6 +149,12 @@ private val AuditActionNames: Map<String, String> = mapOf(
     "undo" to "撤销",
     "clean" to "自动清理",
     "bill_tier" to "账单定级",
+    "change_category" to "修正分类",
+    "batch_category" to "批量改分类",
+    "apply_rules" to "应用自定义规则",
+    "backup_database" to "下载数据库备份",
+    "export_audit" to "导出审计日志",
+    "unsubscribe" to "一键退订",
     "delete_account" to "删除账户",
     "change_password" to "修改管理密码",
     "revoke_session" to "吊销设备",
@@ -156,7 +162,17 @@ private val AuditActionNames: Map<String, String> = mapOf(
     "governance_run" to "三省六部分拣",
 )
 
+private val UndoReasonActionRegex = Regex("""([（(])([a-z_]+)([）)])""")
+
 fun auditActionName(action: String): String = AuditActionNames[action] ?: action
+
+private fun localizeAuditReason(raw: String): String =
+    UndoReasonActionRegex.replace(raw) { m ->
+        val open = m.groupValues[1]
+        val code = m.groupValues[2]
+        val close = m.groupValues[3]
+        "$open${AuditActionNames[code] ?: code}$close"
+    }
 
 /** 第 2–9 栏首行：动作名，涉及邮件时接上封数。 */
 fun auditActionText(entry: AuditEntry): String {
@@ -165,10 +181,13 @@ fun auditActionText(entry: AuditEntry): String {
 }
 
 /** 第 2–9 栏第二行：原因；被策略引擎拦截的在前面加「已拦截 · 」。 */
-fun auditReasonText(entry: AuditEntry): String = when {
-    entry.allowed -> entry.reason
-    entry.reason.isBlank() -> "已拦截"
-    else -> "已拦截 · ${entry.reason}"
+fun auditReasonText(entry: AuditEntry): String {
+    val localized = localizeAuditReason(entry.reason)
+    return when {
+        entry.allowed -> localized
+        localized.isBlank() -> "已拦截"
+        else -> "已拦截 · $localized"
+    }
 }
 
 /** 动作等级字母；旧记录没有等级时用占位符。 */

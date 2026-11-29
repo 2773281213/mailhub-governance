@@ -101,7 +101,9 @@ def test_initial_password_goes_to_a_private_file_not_the_log(tmp_path, monkeypat
     monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "mailhub.db"))
     path = mailhub_app._write_initial_password("s3cret-initial")
     assert open(path, encoding="utf-8").read().strip() == "s3cret-initial"
-    assert os.stat(path).st_mode & 0o077 == 0
+    # Windows NTFS 不通过 POSIX st_mode 暴露 0600 权限位，仅在类 Unix 平台断言权限掩码
+    if os.name != "nt":
+        assert os.stat(path).st_mode & 0o077 == 0
     assert "s3cret-initial" not in capsys.readouterr().out
     mailhub_app._remove_initial_password_file()
     assert not os.path.exists(path)
@@ -187,8 +189,11 @@ def test_security_headers_on_pages_and_errors(client):
     for response in (client.get("/api/health"), client.get("/api/me")):
         assert response.headers["X-Frame-Options"] == "DENY"
         assert response.headers["X-Content-Type-Options"] == "nosniff"
-        assert "object-src 'none'" in response.headers["Content-Security-Policy"]
-        assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy-Report-Only"]
+        csp = response.headers["Content-Security-Policy"]
+        assert "object-src 'none'" in csp
+        assert "script-src 'self'" in csp
+        assert "frame-ancestors 'none'" in csp
+        assert "Content-Security-Policy-Report-Only" not in response.headers
 
 
 def test_oauth_callback_keeps_its_own_strict_headers(client):

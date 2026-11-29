@@ -1,13 +1,22 @@
 package com.mailhub.core.api
 
+import com.mailhub.core.billing.Billing
 import com.mailhub.core.db.Row
 import com.mailhub.core.db.SettingsSchema
+import com.mailhub.core.db.toJsonText
+import com.mailhub.core.governance.Governance
 import com.mailhub.core.imap.connectionErrorText
 import com.mailhub.core.imap.isAuthFailure
+import com.mailhub.core.net.OneClickUnsubscribe
+import com.mailhub.core.net.UnsubscribeBlockedException
+import com.mailhub.core.net.UnsubscribeInvalidUrlException
+import com.mailhub.core.net.UnsubscribeTimeoutException
+import com.mailhub.core.net.UnsubscribeUpstreamException
 import com.mailhub.core.providers.APP_PASSWORD
 import com.mailhub.core.providers.detect
 import com.mailhub.core.providers.get
 import com.mailhub.core.rules.Policy
+import com.mailhub.core.rules.Rules
 import com.mailhub.core.sync.INITIAL_IMPORT_KEY_PREFIX
 import com.mailhub.core.sync.SyncAccount
 import com.mailhub.core.sync.resolveSecret
@@ -73,6 +82,29 @@ private val IDS_FIELDS: List<BodyField> = listOf(
     BodyField("ids", BodyType.INT_LIST, required = true),
 )
 
+/** `/api/messages/batch-category` 的请求体字段，对应 `BatchCategoryBody`。 */
+private val BATCH_CATEGORY_FIELDS: List<BodyField> = listOf(
+    BodyField("ids", BodyType.INT_LIST, required = true),
+    BodyField("category", BodyType.STRING, required = true),
+)
+
+private const val BATCH_CATEGORY_SKIP_REASON =
+    "中高风险或「可疑」邮件需逐封确认并勾选「清除风险标记」，批量改分类已自动跳过"
+
+/** `/api/messages/{msg_id}/unsubscribe` 的请求体字段，对应 `UnsubscribeBody`。 */
+private val UNSUBSCRIBE_FIELDS: List<BodyField> = listOf(
+    BodyField("confirmed", BodyType.BOOL, default = false),
+)
+
+/** `/api/messages/{msg_id}/category` 的请求体字段，对应 `CategoryUpdateBody`。 */
+private val CATEGORY_UPDATE_FIELDS: List<BodyField> = listOf(
+    BodyField("category", BodyType.STRING, required = true),
+    BodyField("clear_risk", BodyType.BOOL, default = false),
+    BodyField("create_rule", BodyType.STRING, default = ""),
+)
+
+private val CATEGORY_CREATE_RULES: Set<String> = setOf("", "sender", "domain")
+
 /**
  * `/api/governance/run` 的请求体字段，对应 `GovernanceRunBody`
  * （`days: int = Field(0, ge=0, le=90)`）。
@@ -103,6 +135,7 @@ private val SETTINGS_FIELDS: List<BodyField> = listOf(
     "clean_server" to BodyType.BOOL,
     "clean_bill_minor_days" to BodyType.INT,
     "sync_read_state" to BodyType.BOOL,
+    "imap_idle_enabled" to BodyType.BOOL,
     "bill_amount_threshold" to BodyType.FLOAT,
     "bill_routine_count" to BodyType.INT,
     "bill_auto_renew" to BodyType.STRING,
@@ -174,7 +207,7 @@ private fun normalizeAccountBody(body: AccountBody) {
     val detected = detect(normalizedEmail)
     if (requested == "auto") {
         requested = detected
-    } else if (detected != "custom" && requested != detected) {
+    } else if (requested != "custom" && detected != "custom" && requested != detected) {
         val label = get(detected)?.label ?: detected
         throw ApiException(
             400,
@@ -216,6 +249,9 @@ private fun resolveHost(body: AccountBody): Pair<String, Long> {
     }
     if (host.isEmpty()) {
         throw ApiException(400, "缺少 IMAP 服务器地址")
+    }
+    if (port !in 1L..65535L) {
+        throw ApiException(400, "IMAP 端口超出范围，请填写 1-65535 之间的端口")
     }
     return host to port
 }
@@ -632,6 +668,305 @@ internal fun LocalApi.batchMessagesRoute(call: Call): JsonElement {
     )
 }
 
+/**
+ * 对应 `batch_category`：批量人工修正分类，自动跳过中高风险与「可疑」邮件，可审计、可撤销。
+ */
+internal fun LocalApi.batchCategoryRoute(call: Call): JsonElement {
+    val body = parseBody(call.json(), BATCH_CATEGORY_FIELDS)
+    val category = body.str("category")
+    if (category !in Rules.CATEGORIES) {
+        throw ApiException(400, "非法分类")
+    }
+    val rawIds = body.longList("ids")
+    if (rawIds.size > MessageOps.SQL_CHUNK) {
+        throw ApiException(400, "单次批量改分类最多 ${MessageOps.SQL_CHUNK} 封，请分批提交")
+    }
+    if (rawIds.isEmpty()) {
+        return jsonOf(
+            linkedMapOf<String, Any?>(
+                "ok" to true,
+                "count" to 0L,
+                "skipped" to 0L,
+                "skipped_reason" to "",
+                "category" to category,
+            ),
+        )
+    }
+    val nowTs = clock.now()
+    val ministry = Governance.ministryForCategory(category)
+    val imp = Governance.defaultImportance(category)
+    val reason = "用户批量修正分类为「$category」"
+    val updatedIds = ArrayList<Long>()
+    val skippedIds = ArrayList<Long>()
+    val prevItems = ArrayList<Map<String, Any?>>()
+
+    db.transaction {
+        for (chunk in MessageOps.chunkIds(rawIds)) {
+            val ph = chunk.joinToString(",") { "?" }
+            val rows = db.query(
+                """SELECT id, category, importance, confidence, needs_review,
+                          governance_source, governance_reason, governance_version,
+                          governance_ministry, governance_action, governance_ts,
+                          risk_level, risk_reasons, template_key,
+                          bill_tier, bill_facets, bill_tier_locked
+                   FROM messages WHERE deleted_ts=0 AND id IN ($ph)""",
+                *chunk.toTypedArray(),
+            )
+            val eligibleRows = ArrayList<com.mailhub.core.db.Row>()
+            for (r in rows) {
+                val rId = r.long("id") ?: continue
+                val rRisk = r.str("risk_level") ?: ""
+                val rCat = r.str("category") ?: ""
+                if (category != "可疑" && (rRisk in PROTECTED_RISK_LEVELS || rCat == "可疑")) {
+                    skippedIds += rId
+                } else {
+                    eligibleRows += r
+                }
+            }
+            val found = eligibleRows.mapNotNull { it.long("id") }
+            if (found.isEmpty()) {
+                continue
+            }
+            for (r in eligibleRows) {
+                val rId = r.long("id") ?: continue
+                prevItems += linkedMapOf<String, Any?>(
+                    "id" to rId,
+                    "category" to (r.str("category") ?: ""),
+                    "importance" to (r.long("importance") ?: 0L),
+                    "confidence" to (r.double("confidence") ?: 0.0),
+                    "needs_review" to (r.long("needs_review") ?: 0L),
+                    "governance_source" to (r.str("governance_source") ?: ""),
+                    "governance_reason" to (r.str("governance_reason") ?: ""),
+                    "governance_version" to (r.str("governance_version") ?: ""),
+                    "governance_ministry" to (r.str("governance_ministry") ?: ""),
+                    "governance_action" to (r.str("governance_action") ?: ""),
+                    "governance_ts" to (r.double("governance_ts") ?: 0.0),
+                    "risk_level" to (r.str("risk_level") ?: "").ifEmpty { "none" },
+                    "risk_reasons" to (r.str("risk_reasons") ?: ""),
+                    "template_key" to (r.str("template_key") ?: ""),
+                    "bill_tier" to (r.str("bill_tier") ?: ""),
+                    "bill_facets" to (r.str("bill_facets") ?: "").ifEmpty { "{}" },
+                    "bill_tier_locked" to (r.long("bill_tier_locked") ?: 0L),
+                )
+            }
+            val fph = found.joinToString(",") { "?" }
+            val args = ArrayList<Any?>(9 + found.size).apply {
+                add(category)
+                add(imp)
+                add(Governance.VERSION)
+                add(ministry)
+                add(reason)
+                add(nowTs)
+                add(category)
+                add(category)
+                add(category)
+                addAll(found)
+            }
+            db.execute(
+                """UPDATE messages
+                   SET category=?, importance=?, confidence=1.0, needs_review=0,
+                       governance_version=?, governance_ministry=?, governance_action='label_only',
+                       governance_source='user', governance_reason=?, governance_ts=?,
+                       bill_tier=CASE WHEN ?='账单'
+                           THEN (CASE WHEN category='账单' THEN bill_tier ELSE '' END)
+                           ELSE '' END,
+                       bill_tier_locked=CASE WHEN ?='账单'
+                           THEN (CASE WHEN category='账单' THEN bill_tier_locked ELSE 0 END)
+                           ELSE 0 END,
+                       bill_facets=CASE WHEN ?='账单'
+                           THEN (CASE WHEN category='账单' THEN bill_facets ELSE '{}' END)
+                           ELSE '{}' END
+                   WHERE id IN ($fph)""",
+                *args.toTypedArray(),
+            )
+            updatedIds += found
+        }
+    }
+    if (category == "账单" && updatedIds.isNotEmpty()) {
+        governance.retierBills(onlyMissing = true)
+    }
+    val skipped = skippedIds.size.toLong()
+    val skippedReason = if (skipped > 0L) BATCH_CATEGORY_SKIP_REASON else ""
+    val auditReason = reason + (if (skipped > 0L) "（跳过 $skipped 封中高风险或可疑邮件）" else "")
+    val auditTargets = if (updatedIds.isNotEmpty()) updatedIds else skippedIds
+    val undoPayload = if (prevItems.isNotEmpty()) {
+        linkedMapOf<String, Any?>("items" to prevItems)
+    } else {
+        null
+    }
+    val auditId = db.audit(
+        "batch_category",
+        actor = "user",
+        tier = "A",
+        targetIds = auditTargets,
+        reason = auditReason,
+        allowed = updatedIds.isNotEmpty(),
+        reversible = undoPayload != null,
+        undoPayload = undoPayload,
+    )
+    return jsonOf(
+        linkedMapOf<String, Any?>(
+            "ok" to true,
+            "count" to updatedIds.size.toLong(),
+            "skipped" to skipped,
+            "skipped_reason" to skippedReason,
+            "category" to category,
+            "audit_id" to auditId,
+            "reversible" to (undoPayload != null),
+        ),
+    )
+}
+
+/**
+ * 对应 `update_message_category`：人工修正单封邮件分类，全程可审计、可撤销。
+ *
+ * 与服务器一致的语义：
+ * - 移出「账单」时清空 `bill_tier`、`bill_facets` 与 `bill_tier_locked`；
+ * - 从非账单改入「账单」时先清掉旧等级/锁定再按当前账单策略定级；
+ * - 仅在 `clear_risk=true` 且目标分类不是「可疑」时清除 `risk_level` / `risk_reasons`；
+ * - 撤销载荷完整保存分类、治理、风险、模板键及账单画像字段，供 [MessageOps.undo] 还原。
+ *
+ * 本机差异：`:core` 未提供自定义规则表写入路由，显式传非空 `create_rule` 时返回 400（不静默忽略）。
+ */
+internal fun LocalApi.updateMessageCategoryRoute(call: Call): JsonElement {
+    val msgId = call.pathId("msg_id")
+    val body = parseBody(call.json(), CATEGORY_UPDATE_FIELDS)
+    val newCat = body.str("category")
+    val clearRisk = body.bool("clear_risk")
+    val createRule = body.str("create_rule")
+    if (newCat !in Rules.CATEGORIES) {
+        throw ApiException(400, "非法分类")
+    }
+    if (createRule !in CATEGORY_CREATE_RULES) {
+        throw ApiException(400, "create_rule 必须是 sender 或 domain")
+    }
+    if (createRule.isNotEmpty()) {
+        throw ApiException(400, "本机模式暂不支持创建自定义规则")
+    }
+    val row = db.queryOne(
+        """SELECT id, subject, sender_addr, body_text, category, importance, confidence,
+                  needs_review, governance_source, governance_reason, governance_version,
+                  governance_ministry, governance_action, governance_ts,
+                  risk_level, risk_reasons, template_key, bill_tier, bill_facets, bill_tier_locked
+           FROM messages WHERE id=? AND deleted_ts=0""",
+        msgId,
+    ) ?: throw ApiException(404, "邮件不存在")
+    val prev = row.toMap()
+    val nowTs = clock.now()
+    var newImp = Governance.defaultImportance(newCat)
+    val prevCategory = row.str("category") ?: ""
+    val prevRiskLevel = row.str("risk_level") ?: ""
+    val prevRiskReasons = row.str("risk_reasons") ?: ""
+    if ((prevRiskLevel in PROTECTED_RISK_LEVELS || prevCategory == "可疑") &&
+        newCat != "可疑" && !clearRisk
+    ) {
+        throw ApiException(400, "中高风险或「可疑」邮件修改分类前，请先勾选「清除风险标记」")
+    }
+    val newRisk = if (clearRisk && newCat != "可疑") "none" else prevRiskLevel.ifEmpty { "none" }
+    val newRiskReasons = if (clearRisk && newCat != "可疑") "" else prevRiskReasons
+    val prevTemplateKey = row.str("template_key") ?: ""
+    val templateKey = prevTemplateKey.ifEmpty {
+        Billing.templateKey(row.str("sender_addr") ?: "", row.str("subject") ?: "")
+    }
+    val newBillTier: String
+    val newBillFacets: String
+    val newBillLocked: Long
+    if (newCat == "账单") {
+        val billSource = LinkedHashMap<String, Any?>(prev)
+        if (prevCategory != "账单") {
+            billSource["bill_tier"] = ""
+            billSource["bill_tier_locked"] = 0L
+            newBillLocked = 0L
+        } else {
+            newBillLocked = row.long("bill_tier_locked") ?: 0L
+        }
+        billSource["template_key"] = templateKey
+        val bill = governance.decideBill(
+            billSource,
+            cfg = governance.billConfig(),
+            now = nowTs,
+        )
+        newBillTier = bill.tier
+        newBillFacets = toJsonText(bill.facets)
+        newImp = Billing.tierImportance(newBillTier, bill.facets, newImp)
+    } else {
+        newBillTier = ""
+        newBillFacets = "{}"
+        newBillLocked = 0L
+    }
+
+    var reason = "用户手动修正分类：「$prevCategory」→「$newCat」"
+    if (clearRisk && newCat != "可疑" &&
+        ((prevRiskLevel.isNotEmpty() && prevRiskLevel != "none") || prevCategory == "可疑")
+    ) {
+        reason += "（已确认非风险邮件）"
+    }
+    db.transaction {
+        db.execute(
+            """UPDATE messages
+               SET category=?, importance=?, confidence=1.0, needs_review=0,
+                   governance_version=?, governance_ministry=?, governance_action='label_only',
+                   governance_source='user', governance_reason=?, governance_ts=?,
+                   risk_level=?, risk_reasons=?, template_key=?,
+                   bill_tier=?, bill_facets=?, bill_tier_locked=?
+               WHERE id=?""",
+            newCat,
+            newImp,
+            Governance.VERSION,
+            Governance.ministryForCategory(newCat),
+            reason,
+            nowTs,
+            newRisk,
+            newRiskReasons,
+            templateKey,
+            newBillTier,
+            newBillFacets,
+            newBillLocked,
+            msgId,
+        )
+    }
+    val undoPayload = linkedMapOf<String, Any?>(
+        "id" to msgId,
+        "category" to prevCategory,
+        "importance" to (row.long("importance") ?: 0L),
+        "confidence" to (row.double("confidence") ?: 0.0),
+        "needs_review" to (row.long("needs_review") ?: 0L),
+        "governance_source" to (row.str("governance_source") ?: ""),
+        "governance_reason" to (row.str("governance_reason") ?: ""),
+        "governance_version" to (row.str("governance_version") ?: ""),
+        "governance_ministry" to (row.str("governance_ministry") ?: ""),
+        "governance_action" to (row.str("governance_action") ?: ""),
+        "governance_ts" to (row.double("governance_ts") ?: 0.0),
+        "risk_level" to prevRiskLevel.ifEmpty { "none" },
+        "risk_reasons" to prevRiskReasons,
+        "template_key" to prevTemplateKey,
+        "bill_tier" to (row.str("bill_tier") ?: ""),
+        "bill_facets" to (row.str("bill_facets") ?: "").ifEmpty { "{}" },
+        "bill_tier_locked" to (row.long("bill_tier_locked") ?: 0L),
+    )
+    val auditId = db.audit(
+        "change_category",
+        actor = "user",
+        tier = "A",
+        targetIds = listOf(msgId),
+        reason = reason,
+        reversible = true,
+        undoPayload = undoPayload,
+    )
+    return jsonOf(
+        linkedMapOf<String, Any?>(
+            "ok" to true,
+            "id" to msgId,
+            "category" to newCat,
+            "bill_tier" to newBillTier,
+            "display_category" to displayCategory(newCat, newBillTier),
+            "risk_level" to newRisk,
+            "audit_id" to auditId,
+            "rule_id" to 0L,
+        ),
+    )
+}
+
 // ---------------- 回收站与撤销 ----------------
 
 /** 对应 `restore_trash`：把回收站里的邮件恢复，返回实际恢复条数。 */
@@ -670,20 +1005,29 @@ internal fun LocalApi.undoActionRoute(call: Call): JsonElement {
     }
     // 撤销的 SQL 全部在 MessageOps.undo 里，事务边界仍由这里掌握（与 Python 的一次 commit 对应）
     val undone = db.transaction {
-        MessageOps.undo(db, row, payload, pushReadState = readStateSyncEnabled())
+        MessageOps.undoWithDetails(db, row, payload, pushReadState = readStateSyncEnabled())
     }
-    val restored = undone.first
-    for (accountId in undone.second.distinct().sorted()) {
+    val restored = undone.restored
+    for (accountId in undone.pushAccounts.distinct().sorted()) {
         sync.triggerAccount(accountId)
+    }
+    var undoReason = "撤销审计 #$auditId（${row.str("action") ?: ""}），恢复 $restored 封"
+    if (!undone.ruleNote.isNullOrEmpty()) {
+        undoReason += "；${undone.ruleNote}"
     }
     db.audit(
         "undo",
         actor = "user",
         tier = "A",
         targetIds = listOf(auditId),
-        reason = "撤销审计 #$auditId（${row.str("action") ?: ""}），恢复 $restored 封",
+        reason = undoReason,
     )
-    return jsonOf(linkedMapOf<String, Any?>("ok" to true, "restored" to restored))
+    val response = linkedMapOf<String, Any?>("ok" to true, "restored" to restored)
+    if (undone.ruleDeleted != null && undone.ruleNote != null) {
+        response["rule_deleted"] = undone.ruleDeleted
+        response["rule_note"] = undone.ruleNote
+    }
+    return jsonOf(response)
 }
 
 // ---------------- 治理 ----------------
@@ -818,6 +1162,206 @@ private fun requireNoCredentialSettings(body: Body) {
     }
 }
 
+// ---------------- RFC 8058 安全一键退订 ----------------
+
+/** 已退订时的幂等响应，键序与 Python `unsubscribe_message` 一致。 */
+private fun alreadyUnsubscribedJson(msgId: Long, doneTs: Double, host: String): JsonElement = jsonOf(
+    linkedMapOf<String, Any?>(
+        "ok" to true,
+        "id" to msgId,
+        "already_unsubscribed" to true,
+        "unsubscribed_ts" to doneTs,
+        "host" to host,
+    ),
+)
+
+/**
+ * 对应 `unsubscribe_message`：按 RFC 8058 向发件方提交安全一键退订 POST 请求。
+ *
+ * 硬性约束：网络 IO（[LocalApi.unsubscribeTransport]）一律在 `Db.transaction` 之外执行，
+ * 避免占住单连接数据库锁；审计、异常与响应中只允许出现 `ascii_host`，绝不含退订路径或令牌。
+ */
+internal fun LocalApi.unsubscribeMessageRoute(call: Call): JsonElement {
+    val msgId = call.pathId("msg_id")
+    val body = parseBody(call.json(), UNSUBSCRIBE_FIELDS)
+    val confirmed = body.bool("confirmed")
+
+    val row = db.queryOne(
+        """SELECT id, category, importance, has_attach, risk_level,
+                  unsubscribe, unsubscribe_kind, unsubscribe_target, unsubscribed_ts
+           FROM messages WHERE id=? AND deleted_ts=0""",
+        msgId,
+    ) ?: throw ApiException(404, "邮件不存在")
+
+    val targetUrl = row.str("unsubscribe_target") ?: ""
+    val host = OneClickUnsubscribe.extractAsciiHost(targetUrl)
+    val doneTs = row.double("unsubscribed_ts") ?: 0.0
+    if (unsubscribeThrottle.isInProgress(msgId)) {
+        throw ApiException(
+            409,
+            jsonOf(
+                linkedMapOf<String, Any?>(
+                    "code" to "in_progress",
+                    "message" to "该邮件正在执行退订请求，请勿重复提交",
+                ),
+            ),
+        )
+    }
+    if (doneTs > 0.0) {
+        return alreadyUnsubscribedJson(msgId, doneTs, host)
+    }
+
+    if ((row.str("unsubscribe_kind") ?: "") != "one_click") {
+        throw ApiException(400, "该邮件不支持一键退订")
+    }
+
+    val riskLevel = row.str("risk_level") ?: ""
+    val category = row.str("category") ?: ""
+    if (riskLevel in PROTECTED_RISK_LEVELS || category == "可疑") {
+        val reason = "安全策略拦截：中高风险或可疑邮件禁止自动退订"
+        db.audit(
+            "unsubscribe",
+            actor = "user",
+            tier = "C",
+            targetIds = listOf(msgId),
+            allowed = false,
+            reversible = false,
+            reason = reason,
+        )
+        throw ApiException(403, reason)
+    }
+
+    if (host.isEmpty()) {
+        throw ApiException(400, "退订地址无效")
+    }
+
+    val decision = Policy.evaluate(
+        "unsubscribe",
+        row.toMap(),
+        actor = "user",
+        confirmed = confirmed,
+    )
+    if (!decision.allowed) {
+        throw ApiException(
+            409,
+            jsonOf(
+                linkedMapOf<String, Any?>(
+                    "code" to "confirm_required",
+                    "message" to "一键退订属于对外不可逆动作，请先确认",
+                ),
+            ),
+        )
+    }
+
+    val verdict = unsubscribeThrottle.begin(msgId)
+    if (!verdict.allowed) {
+        if (verdict.inProgress) {
+            throw ApiException(
+                409,
+                jsonOf(
+                    linkedMapOf<String, Any?>(
+                        "code" to "in_progress",
+                        "message" to verdict.reason,
+                    ),
+                ),
+            )
+        }
+        throw ApiException(
+            429,
+            verdict.reason,
+            headers = mapOf("Retry-After" to verdict.retryAfter.toString()),
+        )
+    }
+
+    // 本机接口会被多个线程并发调用：上面的预检可能读到另一请求成功落库之前的旧行，
+    // 等那个请求释放占用后才走到 begin()。占住 in-flight 之后再读一次完成时间，杜绝重复 POST。
+    // （Python 端整段预检到 begin() 之间没有 await，在单事件循环里天然原子，不需要这一步。）
+    val committedTs = db.queryOne("SELECT unsubscribed_ts FROM messages WHERE id=?", msgId)
+        ?.double("unsubscribed_ts") ?: 0.0
+    if (committedTs > 0.0) {
+        unsubscribeThrottle.finish(msgId, recordCooldown = false)
+        return alreadyUnsubscribedJson(msgId, committedTs, host)
+    }
+
+    var recordCooldown = false
+    var transportSucceeded = false
+    val result = try {
+        unsubscribeTransport.execute(targetUrl).also { transportSucceeded = true }
+    } catch (_: UnsubscribeInvalidUrlException) {
+        throw ApiException(400, "退订地址无效")
+    } catch (_: UnsubscribeBlockedException) {
+        val reason = "安全策略拦截：退订域名 $host 解析到非公网地址"
+        db.audit(
+            "unsubscribe",
+            actor = "user",
+            tier = decision.tier,
+            targetIds = listOf(msgId),
+            allowed = false,
+            reversible = false,
+            reason = reason,
+        )
+        throw ApiException(403, reason)
+    } catch (_: UnsubscribeTimeoutException) {
+        recordCooldown = true
+        val reason = "向 $host 发送一键退订超时"
+        db.audit(
+            "unsubscribe",
+            actor = "user",
+            tier = decision.tier,
+            targetIds = listOf(msgId),
+            allowed = true,
+            reversible = false,
+            reason = reason,
+        )
+        throw ApiException(504, reason)
+    } catch (e: UnsubscribeUpstreamException) {
+        recordCooldown = true
+        val reason = "向 $host 发送一键退订失败：${e.reason}"
+        db.audit(
+            "unsubscribe",
+            actor = "user",
+            tier = decision.tier,
+            targetIds = listOf(msgId),
+            allowed = true,
+            reversible = false,
+            reason = reason,
+        )
+        throw ApiException(502, reason)
+    } finally {
+        if (!transportSucceeded) {
+            unsubscribeThrottle.finish(msgId, recordCooldown = recordCooldown)
+        }
+    }
+
+    val nowTs = clock.now()
+    try {
+        db.transaction {
+            db.execute("UPDATE messages SET unsubscribed_ts=? WHERE id=?", nowTs, msgId)
+            db.audit(
+                "unsubscribe",
+                actor = "user",
+                tier = decision.tier,
+                targetIds = listOf(msgId),
+                allowed = true,
+                reversible = false,
+                reason = "已向 ${result.host} 发送 RFC 8058 一键退订请求（HTTP ${result.statusCode}）",
+            )
+        }
+        return jsonOf(
+            linkedMapOf<String, Any?>(
+                "ok" to true,
+                "id" to msgId,
+                "already_unsubscribed" to false,
+                "unsubscribed_ts" to nowTs,
+                "host" to result.host,
+            ),
+        )
+    } finally {
+        // 保持 in-flight 到幂等标记与审计落库，避免网络完成和写库之间再次发出 POST。
+        unsubscribeThrottle.finish(msgId, recordCooldown = false)
+    }
+}
+
 // ---------------- 本机语义（附录 A） ----------------
 
 /** 对应 `login` 的位置，但本机模式不需要登录：400「本机模式不需要登录」。 */
@@ -863,6 +1407,9 @@ private const val DEFAULT_ACCOUNT_COLOR = "#38bdf8"
 
 /** `accounts.auth_type` 的授权码分支。 */
 private const val AUTH_TYPE_PASSWORD = "password"
+
+/** 单封与批量改分类需要显式确认的中高风险级别。 */
+internal val PROTECTED_RISK_LEVELS = setOf("medium", "high")
 
 /** 「连接测试失败」里原始说明最多保留多少字，对应 `str(exc)[:150]`。 */
 private const val PROBE_ERROR_CHARS = 150

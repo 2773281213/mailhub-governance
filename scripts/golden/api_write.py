@@ -48,9 +48,11 @@ for _name in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "MICROSOFT_CLIENT_ID",
 _common.prepare_imports()
 
 import db  # noqa: E402
+import imap_idle  # noqa: E402
 import oauth_auth  # noqa: E402
 import sessions  # noqa: E402
 import sync  # noqa: E402
+import unsubscribe  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from security import hash_password  # noqa: E402
 
@@ -113,7 +115,20 @@ def _probe_stub(account, credential):
     raise RuntimeError(f"未知的探测模式 {mode}")
 
 
-def _trigger_stub(acc_id: int):
+def _unsubscribe_stub(target_url: str):
+    """退订出站桩：按用例模拟公网成功、上游失败、超时或 SSRF 命中。"""
+    host = unsubscribe.extract_ascii_host(target_url)
+    mode = STUBS.get("unsubscribe", "ok")
+    if mode == "blocked":
+        raise unsubscribe.UnsubscribeBlockedError(host, "解析到非公网或保留地址")
+    if mode == "timeout":
+        raise unsubscribe.UnsubscribeTimeoutError(host, "请求超时")
+    if mode == "upstream":
+        raise unsubscribe.UnsubscribeUpstreamError(host, "HTTP 503", status_code=503)
+    return unsubscribe.UnsubscribeResponse(status_code=200, host=host)
+
+
+def _trigger_stub(acc_id: int, *, clear_backoff: bool = True):
     CALLS.append({"kind": "trigger", "id": int(acc_id)})
 
 
@@ -267,6 +282,9 @@ REQUESTS = [
      _account(email="work@corp.example", provider="exmail", secret="p"), {"probe": "ok"}),
     ("account_create_provider_mismatch", "POST", "/api/accounts",
      _account(email="someone@gmail.com", provider="qq", secret="p"), {"probe": "ok"}),
+    ("account_create_known_domain_custom_override", "POST", "/api/accounts",
+     _account(email="corp@zoho.com", provider="custom", imap_host="imappro.zoho.com", secret="p"),
+     {"probe": "ok"}),
     ("account_create_unknown_provider", "POST", "/api/accounts",
      _account(email="who@example.com", provider="nope", secret="p"), {"probe": "ok"}),
     ("account_create_bad_email", "POST", "/api/accounts",
@@ -280,6 +298,12 @@ REQUESTS = [
     ("account_create_float_port", "POST", "/api/accounts",
      _account(email="port2@example.com", provider="custom", imap_host="imap.example",
               imap_port=993.5), {}),
+    ("account_create_port_out_of_range_high", "POST", "/api/accounts",
+     _account(email="port3@example.com", provider="custom", imap_host="imap.example",
+              secret="p", imap_port=70000), {}),
+    ("account_create_port_out_of_range_neg", "POST", "/api/accounts",
+     _account(email="port4@example.com", provider="custom", imap_host="imap.example",
+              secret="p", imap_port=-1), {}),
     ("account_create_bad_bool", "POST", "/api/accounts",
      _account(email="bool@example.com", provider="custom", imap_host="imap.example",
               enabled="maybe"), {}),
@@ -417,6 +441,8 @@ SETTINGS_REQUESTS = [
     ("settings_clean_server_true", {"clean_server": True}),
     ("settings_clean_bill_minor_days_7", {"clean_bill_minor_days": 7}),
     ("settings_sync_read_state_false", {"sync_read_state": False}),
+    ("settings_imap_idle_true", {"imap_idle_enabled": True}),
+    ("settings_imap_idle_false", {"imap_idle_enabled": False}),
     ("settings_digest_hour_23", {"digest_hour": 23}),
     ("settings_digest_hour_high", {"digest_hour": 99}),
     ("settings_digest_hour_negative", {"digest_hour": -2}),
@@ -435,6 +461,88 @@ SETTINGS_REQUESTS = [
     ("settings_empty_body", {}),
 ]
 
+# 单封分类纠偏与撤销用例（含旧版缺字段审计载荷 COALESCE 还原、风险护栏、账单进出定级/清锁）。
+# 元组：(用例 id, 方法, 路径, 请求体, 桩模式, 需要从响应记录的变量)。
+CATEGORY_REQUESTS = [
+    ("undo_legacy_change_category", "POST", "/api/audit/5/undo", None, {}, {}),
+    ("category_invalid", "POST", "/api/messages/2/category", {"category": "未知分类"}, {}, {}),
+    ("category_bad_create_rule", "POST", "/api/messages/2/category",
+     {"category": "重要", "create_rule": "subject"}, {}, {}),
+    ("category_missing_message", "POST", "/api/messages/999/category",
+     {"category": "重要"}, {}, {}),
+    ("category_deleted_message", "POST", "/api/messages/3/category",
+     {"category": "重要"}, {}, {}),
+    ("category_missing_field", "POST", "/api/messages/2/category", {}, {}, {}),
+    ("category_bad_path_id", "POST", "/api/messages/abc/category",
+     {"category": "重要"}, {}, {}),
+    ("category_suspicious_keeps_risk", "POST", "/api/messages/2/category",
+     {"category": "可疑", "clear_risk": True}, {}, {}),
+    ("category_risky_requires_clear_risk", "POST", "/api/messages/2/category",
+     {"category": "安全", "clear_risk": False}, {}, {}),
+    ("category_non_risky_no_clear_needed", "POST", "/api/messages/1/category",
+     {"category": "重要", "clear_risk": False}, {}, {}),
+    ("category_clear_risk", "POST", "/api/messages/2/category",
+     {"category": "重要", "clear_risk": True}, {}, {"clear_risk_audit": "audit_id"}),
+    ("undo_category_clear_risk", "POST", "/api/audit/${clear_risk_audit}/undo", None, {}, {}),
+    ("category_clear_risk_final", "POST", "/api/messages/2/category",
+     {"category": "重要", "clear_risk": True}, {}, {}),
+    ("restore_bill_for_category", "POST", "/api/trash/restore", {"ids": [5]}, {}, {}),
+    ("category_leave_bill_clears_lock", "POST", "/api/messages/5/category",
+     {"category": "通知"}, {}, {"leave_bill_audit": "audit_id"}),
+    ("undo_leave_bill_restores_lock", "POST", "/api/audit/${leave_bill_audit}/undo",
+     None, {}, {}),
+    ("category_leave_bill_final", "POST", "/api/messages/5/category",
+     {"category": "订阅"}, {}, {}),
+    ("category_enter_bill", "POST", "/api/messages/6/category",
+     {"category": "账单"}, {}, {"enter_bill_audit": "audit_id"}),
+    ("undo_enter_bill", "POST", "/api/audit/${enter_bill_audit}/undo", None, {}, {}),
+    ("category_enter_bill_final", "POST", "/api/messages/9/category",
+     {"category": "账单"}, {}, {}),
+    ("batch_category_invalid", "POST", "/api/messages/batch-category",
+     {"ids": [1], "category": "未知分类"}, {}, {}),
+    ("batch_category_too_many", "POST", "/api/messages/batch-category",
+     {"ids": list(range(1, 502)), "category": "重要"}, {}, {}),
+    ("batch_category_empty", "POST", "/api/messages/batch-category",
+     {"ids": [], "category": "通知"}, {}, {}),
+    ("category_mark_8_suspicious", "POST", "/api/messages/8/category",
+     {"category": "可疑"}, {}, {}),
+    ("batch_category_all_skipped", "POST", "/api/messages/batch-category",
+     {"ids": [8], "category": "通知"}, {}, {}),
+    ("batch_category_mixed_skip_and_deleted", "POST", "/api/messages/batch-category",
+     {"ids": [1, 4, 7, 8], "category": "订阅"}, {}, {"batch_cat_audit": "audit_id"}),
+    ("undo_batch_category", "POST", "/api/audit/${batch_cat_audit}/undo", None, {}, {}),
+    ("batch_category_enter_bill", "POST", "/api/messages/batch-category",
+     {"ids": [1, 4], "category": "账单"}, {}, {"batch_bill_audit": "audit_id"}),
+    ("undo_batch_category_bill", "POST", "/api/audit/${batch_bill_audit}/undo", None, {}, {}),
+    ("batch_category_final", "POST", "/api/messages/batch-category",
+     {"ids": [1, 4, 8], "category": "重要"}, {}, {}),
+]
+
+# RFC 8058 单封退订：所有用例复用合成目标，网络出站由桩替代。
+# 只用通用用例跑完后仍存在的邮件（1/2/6/7/9，见 _phase5_unsubscribe_seed.py）；每条带上期望状态码，
+# 导出时核对，防止以后前置用例删掉邮件后把覆盖悄悄变成 404。
+# 6 号先测 SSRF 拦截（拦截不记失败冷却），再测超时。
+UNSUBSCRIBE_REQUESTS = [
+    ("unsubscribe_confirm_required", "POST", "/api/messages/1/unsubscribe",
+     {"confirmed": False}, {"unsubscribe": "ok"}, 409),
+    ("unsubscribe_success", "POST", "/api/messages/1/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "ok"}, 200),
+    ("unsubscribe_idempotent", "POST", "/api/messages/1/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "ok"}, 200),
+    ("unsubscribe_risk_forbidden", "POST", "/api/messages/2/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "ok"}, 403),
+    ("unsubscribe_unsupported", "POST", "/api/messages/7/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "ok"}, 400),
+    ("unsubscribe_upstream_failed", "POST", "/api/messages/9/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "upstream"}, 502),
+    ("unsubscribe_ssrf_blocked", "POST", "/api/messages/6/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "blocked"}, 403),
+    ("unsubscribe_timeout", "POST", "/api/messages/6/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "timeout"}, 504),
+    ("unsubscribe_missing", "POST", "/api/messages/9999/unsubscribe",
+     {"confirmed": True}, {"unsubscribe": "ok"}, 404),
+]
+
 
 def _set_stubs(stubs: dict) -> None:
     STUBS.clear()
@@ -451,7 +559,11 @@ def _pick_headers(response) -> dict:
     return headers
 
 
-def _record(client: TestClient, case_id: str, method: str, path: str, body, stubs: dict) -> dict:
+def _record(client: TestClient, case_id: str, method: str, path: str, body, stubs: dict,
+            capture: dict | None = None, captured: dict | None = None) -> dict:
+    if captured:
+        for name, value in captured.items():
+            path = path.replace(f"${{{name}}}", str(value))
     _set_stubs(stubs)
     CALLS.clear()
     kwargs = {}
@@ -462,6 +574,9 @@ def _record(client: TestClient, case_id: str, method: str, path: str, body, stub
         payload = response.json()
     except ValueError:
         payload = response.text
+    if capture and captured is not None and isinstance(payload, dict):
+        for name, key in capture.items():
+            captured[name] = payload[key]
     calls = list(CALLS)
     return {
         "id": case_id,
@@ -480,7 +595,7 @@ def _record(client: TestClient, case_id: str, method: str, path: str, body, stub
 SETTINGS_KEYS = (
     "ai_enabled", "ai_base_url", "ai_model", "ai_send_body", "ai_scope",
     "ai_backfill_days", "clean_otp_days", "clean_server", "clean_bill_minor_days",
-    "sync_read_state", "digest_hour", "notify_important", "notify_otp", "body_keep_days",
+    "sync_read_state", "imap_idle_enabled", "digest_hour", "notify_important", "notify_otp", "body_keep_days",
     "bill_amount_threshold", "bill_routine_count", "bill_auto_renew", "bill_refund",
     "notify_tg_chat", "notify_bark_url_enc", "notify_bark_url", "notify_tg_token_enc",
     "notify_tg_token", "notify_onepush_enc", "ai_key_enc", "admin_hash",
@@ -514,19 +629,46 @@ def _export_db() -> dict:
         })
     messages = []
     for row in conn.execute(
-            """SELECT id, account_id, uid, category, bill_tier, unread, deleted_ts, flag_push
+            """SELECT id, account_id, uid, category, importance, confidence, needs_review,
+                      risk_level, risk_reasons, template_key, bill_tier, bill_facets,
+                      bill_tier_locked, governance_version, governance_ministry,
+                      governance_action, governance_source, governance_reason, governance_ts,
+                      unread, deleted_ts, flag_push, unsubscribe_kind,
+                      unsubscribe_target, unsubscribed_ts
                FROM messages ORDER BY id""").fetchall():
         messages.append({
             "id": row["id"], "account_id": row["account_id"], "uid": row["uid"],
-            "category": row["category"], "bill_tier": row["bill_tier"],
+            "category": row["category"], "importance": row["importance"],
+            "confidence": row["confidence"], "needs_review": row["needs_review"],
+            "risk_level": row["risk_level"], "risk_reasons": row["risk_reasons"],
+            "template_key": row["template_key"], "bill_tier": row["bill_tier"],
+            "bill_facets": json.loads(row["bill_facets"] or "{}"),
+            "bill_tier_locked": row["bill_tier_locked"],
+            "governance_version": row["governance_version"],
+            "governance_ministry": row["governance_ministry"],
+            "governance_action": row["governance_action"],
+            "governance_source": row["governance_source"],
+            "governance_reason": row["governance_reason"],
+            "governance_ts": row["governance_ts"],
             "unread": row["unread"], "deleted_ts": row["deleted_ts"],
             "flag_push": row["flag_push"],
+            "unsubscribe_kind": row["unsubscribe_kind"],
+            "unsubscribe_target": row["unsubscribe_target"],
+            "unsubscribed_ts": row["unsubscribed_ts"],
         })
     audit = []
     for row in conn.execute(
             """SELECT id, ts, actor, action, tier, target_count, target_ids, reason,
                       allowed, reversible, undone, undo_payload
                FROM audit_log ORDER BY id""").fetchall():
+        parsed_undo = json.loads(row["undo_payload"]) if row["undo_payload"] else None
+        if isinstance(parsed_undo, dict):
+            if isinstance(parsed_undo.get("bill_facets"), str):
+                parsed_undo["bill_facets"] = json.loads(parsed_undo["bill_facets"] or "{}")
+            if isinstance(parsed_undo.get("items"), list):
+                for it in parsed_undo["items"]:
+                    if isinstance(it, dict) and isinstance(it.get("bill_facets"), str):
+                        it["bill_facets"] = json.loads(it["bill_facets"] or "{}")
         audit.append({
             "id": row["id"], "ts": row["ts"], "actor": row["actor"],
             "action": row["action"], "tier": row["tier"],
@@ -534,7 +676,7 @@ def _export_db() -> dict:
             "target_ids": json.loads(row["target_ids"] or "[]"),
             "reason": row["reason"], "allowed": row["allowed"],
             "reversible": row["reversible"], "undone": row["undone"],
-            "undo_payload": json.loads(row["undo_payload"]) if row["undo_payload"] else None,
+            "undo_payload": parsed_undo,
         })
     settings = {}
     for key in SETTINGS_KEYS:
@@ -575,12 +717,21 @@ def build_cases() -> list:
             mock.patch.object(sync.engine, "trigger_all", _trigger_all_stub), \
             mock.patch.object(sync, "forget_account", _forget_stub), \
             mock.patch.object(sync, "apply_server_action", _server_action_stub), \
-            mock.patch.object(sync, "push_alerts", _push_alerts_stub):
+            mock.patch.object(sync, "push_alerts", _push_alerts_stub), \
+            mock.patch.object(unsubscribe, "execute_one_click", _unsubscribe_stub), \
+            mock.patch.object(imap_idle.manager, "reconcile", lambda: None), \
+            mock.patch.object(imap_idle.manager, "stop_account", lambda *_a, **_kw: None):
         _seed_sync_status(seed)
         client = TestClient(mailhub_app.app, base_url="https://testserver")
         _login(client)
         for case_id, method, path, body, stubs in REQUESTS:
             cases.append(_record(client, case_id, method, path, body, stubs))
+        for case_id, method, path, body, stubs, want in UNSUBSCRIBE_REQUESTS:
+            case = _record(client, case_id, method, path, body, stubs)
+            got = case["expected"]["status"]
+            if got != want:
+                raise AssertionError(f"{case_id}：期望状态码 {want}，实际 {got}（前置用例可能删掉了目标邮件）")
+            cases.append(case)
         cases.append(_db_state("db_state_after_accounts_and_batch"))
         for case_id, action, values in ACTIONS:
             if action != "settings":
@@ -605,6 +756,10 @@ def build_cases() -> list:
         cases.append(_record(client, "governance_run_days_negative", "POST",
                              "/api/governance/run", {"days": -1}, {}))
         cases.append(_db_state("db_state_final"))
+        captured: dict = {}
+        for case_id, method, path, body, stubs, capture in CATEGORY_REQUESTS:
+            cases.append(_record(client, case_id, method, path, body, stubs, capture, captured))
+        cases.append(_db_state("db_state_after_category"))
         # busy 用例放最后：Python 侧手动占住进程内运行锁，Kotlin 侧用一个卡住的治理线程。
         governance = sys.modules["governance"]
         governance._RUN_LOCK.acquire()

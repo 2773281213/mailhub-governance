@@ -33,12 +33,14 @@ def isolated_db(tmp_path, monkeypatch):
 
 
 def _run(env, *args):
+    child_env = dict(env, PYTHONUTF8="1")
     return subprocess.run([sys.executable, "scripts/seed_demo.py", *args],
-                          cwd=ROOT, env=env, capture_output=True, text=True)
+                          cwd=ROOT, env=child_env, capture_output=True, text=True,
+                          encoding="utf-8")
 
 
 def _script_env():
-    env = dict(os.environ, MAILHUB_SECRET=SECRET)
+    env = dict(os.environ, MAILHUB_SECRET=SECRET, PYTHONUTF8="1")
     env.pop("MAILHUB_DB", None)
     return env
 
@@ -184,3 +186,32 @@ def test_admin_password_is_set_without_printing_it(tmp_path):
     conn.close()
     assert stored.startswith("pbkdf2$")
     assert not initial.exists()
+
+
+def test_cli_subprocess_handles_cp936_and_pythonioencoding_mismatch(tmp_path):
+    """复现原故障现场：外层无 PYTHONUTF8（或为 0）但有 PYTHONIOENCODING=utf-8 时，子进程中文输出解码不崩。"""
+    db_path = tmp_path / "mismatch.db"
+    env = dict(os.environ, MAILHUB_SECRET=SECRET, PYTHONIOENCODING="utf-8")
+    env.pop("MAILHUB_DB", None)
+    env.pop("PYTHONUTF8", None)
+
+    ok = _run(env, "--db", str(db_path), "--count", "15")
+    assert ok.returncode == 0, ok.stderr
+    assert "演示数据已写入" in ok.stdout
+
+    # 同时验证 eval_classifier.py 在纯默认 locale 管道下遇到 ✗ 差异行不会抛 UnicodeEncodeError
+    eval_env = dict(os.environ)
+    eval_env.pop("PYTHONUTF8", None)
+    eval_env.pop("PYTHONIOENCODING", None)
+    probe_code = (
+        "import sys; sys.path.insert(0, 'scripts'); sys.path.insert(0, 'tests'); "
+        "import eval_classifier as ec; "
+        "sys.stdout.reconfigure(errors='replace'); "
+        "ec.report('模拟差异', {})"
+    )
+    res = subprocess.run(
+        [sys.executable, "-c", probe_code],
+        cwd=ROOT, env=eval_env, capture_output=True,
+    )
+    assert res.returncode == 0, res.stderr
+

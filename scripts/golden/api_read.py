@@ -90,6 +90,10 @@ REQUESTS = [
     ("messages_bill_important", "GET", "/api/messages", {"bill_tier": "重要"}, {}),
     ("messages_bill_minor", "GET", "/api/messages", {"bill_tier": "一般"}, {}),
     ("messages_bill_unknown", "GET", "/api/messages", {"bill_tier": "紧急"}, {}),
+    ("messages_has_attach", "GET", "/api/messages", {"has_attach": "1"}, {}),
+    ("messages_risk_any", "GET", "/api/messages", {"risk": "any"}, {}),
+    ("messages_attention", "GET", "/api/messages", {"attention": "1"}, {}),
+    ("messages_attention_unread", "GET", "/api/messages", {"attention": "1", "unread": "1"}, {}),
     ("messages_search_fts", "GET", "/api/messages", {"q": "限时折扣"}, {}),
     ("messages_search_like_short", "GET", "/api/messages", {"q": "折扣"}, {}),
     ("messages_search_percent_fts", "GET", "/api/messages", {"q": "50%"}, {}),
@@ -108,10 +112,17 @@ REQUESTS = [
     ("method_not_allowed", "POST", "/api/messages", {}, {}),
 
     ("message_preview", "GET", "/api/messages/1", {"mark_read": "false"}, {}),
+    ("message_unsubscribe_fields", "GET", "/api/messages/2", {"mark_read": "false"}, {}),
     ("message_mark_read", "GET", "/api/messages/1", {}, {}),
     ("message_already_read", "GET", "/api/messages/1", {}, {}),
     ("message_missing", "GET", "/api/messages/9999", {}, {}),
     ("message_deleted", "GET", "/api/messages/16", {}, {}),
+    ("message_decisions_with_history", "GET", "/api/messages/1/decisions", {}, {}),
+    ("message_decisions_limit_one", "GET", "/api/messages/1/decisions", {"limit": "1"}, {}),
+    ("message_decisions_limit_zero", "GET", "/api/messages/1/decisions", {"limit": "0"}, {}),
+    ("message_decisions_empty", "GET", "/api/messages/2/decisions", {}, {}),
+    ("message_decisions_deleted_readable", "GET", "/api/messages/16/decisions", {}, {}),
+    ("message_decisions_missing", "GET", "/api/messages/9999/decisions", {}, {}),
 
     ("changes_after10", "GET", "/api/changes", {"after_id": "10"}, {}),
     ("changes_barrier", "GET", "/api/changes", {"after_id": "3"}, {}),
@@ -195,6 +206,31 @@ def _prepare_database(seed: dict) -> None:
     for entry in seed["digests"]:
         conn.execute("INSERT INTO digests(day, content, created_ts) VALUES(?,?,?)",
                      (entry["day"], entry["content"], day_start + entry["hours"] * 3600.0))
+    for run in seed.get("governance_runs", []):
+        conn.execute(
+            """INSERT INTO governance_runs(id, version, trigger, status, started_ts, finished_ts,
+                                           selected_count, processed_count, ai_count, fallback_count,
+                                           suspicious_count, error_count, ministry_counts,
+                                           category_counts, error)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (run["id"], run["version"], run["trigger"], run["status"],
+             now + run["started_offset_hours"] * 3600.0,
+             now + run["finished_offset_hours"] * 3600.0,
+             run["selected_count"], run["processed_count"], run["ai_count"],
+             run["fallback_count"], run["suspicious_count"], run["error_count"],
+             run["ministry_counts"], run["category_counts"], run["error"]),
+        )
+    for dec in seed.get("governance_decisions", []):
+        conn.execute(
+            """INSERT INTO governance_decisions(id, run_id, message_id, ts, version, ministry,
+                                                category_before, category_after, confidence,
+                                                source, fallback, reason, evidence)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (dec["id"], dec["run_id"], dec["message_id"],
+             now + dec["ts_offset_hours"] * 3600.0,
+             dec["version"], dec["ministry"], dec["category_before"], dec["category_after"],
+             dec["confidence"], dec["source"], dec["fallback"], dec["reason"], dec["evidence"]),
+        )
     conn.commit()
 
 

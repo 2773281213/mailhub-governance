@@ -89,4 +89,15 @@ class InboxScreenshotTest {
         overlay = false,
         state = inboxFixtureState(selectMode = true, selected = setOf(1L, 4L)),
     )
+
+    @Test
+    @Config(qualifiers = "w360dp-h1700dp-xxhdpi")
+    fun inboxBatchCategoryLightW360() = capture(
+        name = "inbox_batch_category_light_w360",
+        fontScale = 1.0f,
+        overlay = false,
+        state = inboxFixtureState(selectMode = true, selected = setOf(1L, 2L, 4L)).copy(
+            pickingBatchCategory = true,
+        ),
+    )
 }

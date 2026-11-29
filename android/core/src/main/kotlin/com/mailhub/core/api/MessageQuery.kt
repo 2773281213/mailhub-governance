@@ -3,10 +3,12 @@ package com.mailhub.core.api
 import com.mailhub.core.billing.Billing
 import com.mailhub.core.text.Py
 import com.mailhub.core.text.cpLen
+import com.mailhub.core.text.pyStrip
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.util.Base64
+import java.util.Locale
 
 /**
  * 邮件的筛选与游标编码，逐函数对应 `app.py` 的 `_escape_like` / `_fts_phrase` /
@@ -21,6 +23,9 @@ private const val FTS_MIN_QUERY_LEN = 3
 
 /** SQLite INTEGER 是带符号 64 位；比它大的游标 id 一律当作无效游标。 */
 private const val MAX_ID_BITS = 63
+
+/** 允许精确过滤的风险等级，对应 `_message_filter` 里的 `("none", "low", "medium", "high")`。 */
+private val RISK_LEVELS = setOf("none", "low", "medium", "high")
 
 /**
  * 把 LIKE 的通配符转义成普通字符，对应 `_escape_like`：搜索 `%` 时不会匹配到所有邮件。
@@ -50,8 +55,9 @@ internal class MessageFilter(val sql: String, val args: List<Any?>)
 /**
  * 收件箱筛选条件，对应 `_message_filter`；列表和「选择全部」共用，保证两者选中的是同一批邮件。
  *
- * `bill_tier` 不在 [Billing.TIERS] 里时忽略（相当于没有这个筛选）；`unread` 只有 0 / 1 才算
- * 筛选，其余值（默认 -1）表示不限。搜索在 [ftsAvailable] 为假时回落到 LIKE，与服务器一致。
+ * `bill_tier` 不在 [Billing.TIERS] 里时忽略（相当于没有这个筛选）；`unread` / `hasAttach`
+ * 只有 0 / 1 才算筛选，其余值（默认 -1）表示不限；`attention == 1` 对应总览页「未读重要/安全」
+ * 的聚合筛选口径。搜索在 [ftsAvailable] 为假时回落到 LIKE，与服务器一致。
  */
 internal fun messageFilter(
     category: String,
@@ -60,6 +66,9 @@ internal fun messageFilter(
     query: String,
     billTier: String,
     ftsAvailable: Boolean,
+    hasAttach: Long = -1L,
+    risk: String = "",
+    attention: Long = 0L,
 ): MessageFilter {
     val where = mutableListOf("1=1")
     val args = mutableListOf<Any?>()
@@ -78,6 +87,20 @@ internal fun messageFilter(
     if (unread == 0L || unread == 1L) {
         where.add("m.unread=?")
         args.add(unread)
+    }
+    if (hasAttach == 0L || hasAttach == 1L) {
+        where.add("m.has_attach=?")
+        args.add(hasAttach)
+    }
+    if (attention == 1L) {
+        where.add("(m.category IN ('重要','安全','可疑') OR m.importance >= 4)")
+    }
+    val riskVal = risk.pyStrip().lowercase(Locale.ROOT)
+    if (riskVal == "any") {
+        where.add("m.risk_level IN ('low','medium','high')")
+    } else if (riskVal in RISK_LEVELS) {
+        where.add("m.risk_level=?")
+        args.add(riskVal)
     }
     if (query.isNotEmpty()) {
         if (ftsSearchable(query, ftsAvailable)) {

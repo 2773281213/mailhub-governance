@@ -1,6 +1,8 @@
 package com.mailhub.client.ui.screens.inbox
 
 import com.mailhub.client.data.model.Account
+import com.mailhub.client.data.model.BatchCategoryResult
+import com.mailhub.client.data.model.DefaultEditableCategories
 import com.mailhub.client.data.model.MessageSummary
 import com.mailhub.client.data.model.senderDisplay
 import com.mailhub.client.data.net.ApiError
@@ -38,6 +40,7 @@ data class InboxUiState(
     val filters: InboxFilters = InboxFilters(),
     val items: List<MessageSummary> = emptyList(),
     val categories: List<String> = emptyList(),
+    val editableCategories: List<String> = DefaultEditableCategories,
     val accounts: List<Account> = emptyList(),
     val loading: Boolean = true,
     val loadingMore: Boolean = false,
@@ -46,6 +49,8 @@ data class InboxUiState(
     /** 多选模式：长按进入，取消或操作结束后退出。 */
     val selectMode: Boolean = false,
     val selected: Set<Long> = emptySet(),
+    /** 多选模式下是否展开底部「批量改分类」面板。 */
+    val pickingBatchCategory: Boolean = false,
     /** 删除二次确认面板是否打开。 */
     val confirmingDelete: Boolean = false,
     /**
@@ -96,6 +101,12 @@ sealed interface InboxEvent {
 
     /** 批量标为已读（[read] 为 false 时标为未读）。 */
     data class SetRead(val read: Boolean) : InboxEvent
+
+    /** 多选模式下展开或收起批量改分类面板。 */
+    data object ToggleBatchCategory : InboxEvent
+
+    /** 多选模式下将选中邮件批量改为指定基础分类。 */
+    data class ApplyBatchCategory(val category: String) : InboxEvent
 
     data object RequestDelete : InboxEvent
 
@@ -200,13 +211,31 @@ fun mailRowOf(item: MessageSummary, categories: List<String>): MailRowData {
  * 除兜底一句外都与 [apiErrorText] 相同，这里只保留不同的那一支。
  */
 fun inboxErrorText(error: Throwable): String = when (error) {
+    is ApiError.Server -> if (error.code == 404) {
+        "当前服务器版本不支持此功能，请升级服务端"
+    } else {
+        apiErrorText(error)
+    }
     is ApiError.Network,
     is ApiError.Unauthorized,
     is ApiError.Decode,
     is ApiError.TooManyRequests,
     is ApiError.Forbidden,
-    is ApiError.Conflict,
-    is ApiError.Server -> apiErrorText(error)
+    is ApiError.Conflict -> apiErrorText(error)
 
     else -> "加载失败，请重试"
+}
+
+/** 批量改分类结果提示文案：显式展示成功封数与被护栏跳过封数及原因。 */
+fun batchCategoryNotice(result: BatchCategoryResult, targetCategory: String): String {
+    val reasonSuffix = result.skippedReason.takeIf { it.isNotBlank() }
+        ?: "中高风险或「可疑」邮件需在详情页逐封确认"
+    return when {
+        result.skipped > 0 && result.count > 0 ->
+            "已将 ${result.count} 封改为「$targetCategory」；跳过 ${result.skipped} 封（$reasonSuffix）"
+        result.skipped > 0 ->
+            "跳过 ${result.skipped} 封：$reasonSuffix"
+        else ->
+            "已将 ${result.count} 封改为「$targetCategory」"
+    }
 }

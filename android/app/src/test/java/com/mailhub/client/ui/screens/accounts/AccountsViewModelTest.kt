@@ -1,5 +1,6 @@
 package com.mailhub.client.ui.screens.accounts
 
+import com.mailhub.client.data.accounts.AccountBody
 import com.mailhub.client.data.accounts.ConnectionTest
 import com.mailhub.client.data.model.Account
 import com.mailhub.client.data.model.SyncState
@@ -49,12 +50,15 @@ class AccountsViewModelTest {
         )
 
         var deleteResult: Result<Unit> = Result.success(Unit)
+        var updateResult: Result<Unit> = Result.success(Unit)
         var syncResult: Result<Unit> = Result.success(Unit)
         var testResult: Result<ConnectionTest> = Result.success(
             ConnectionTest(ok = true, msg = "连接正常"),
         )
 
         val deletes = mutableListOf<Int>()
+        val updates = mutableListOf<Pair<Int, AccountBody>>()
+        val tests = mutableListOf<Int>()
         val syncs = mutableListOf<Int>()
         var syncAllCalls = 0
         var listCalls = 0
@@ -74,7 +78,15 @@ class AccountsViewModelTest {
             return syncResult
         }
 
-        override suspend fun test(accountId: Int): Result<ConnectionTest> = testResult
+        override suspend fun test(accountId: Int): Result<ConnectionTest> {
+            tests += accountId
+            return testResult
+        }
+
+        override suspend fun update(accountId: Int, body: AccountBody): Result<Unit> {
+            updates += accountId to body
+            return updateResult
+        }
 
         override suspend fun delete(accountId: Int): Result<Unit> {
             deletes += accountId
@@ -234,5 +246,78 @@ class AccountsViewModelTest {
         assertEquals("", syncErrorText(idle))
         // 没有上次同步时间就只写「空闲」
         assertEquals("空闲", syncStatusText(Account(id = 4), AccountsFixtureZone))
+    }
+
+    @Test
+    fun editNeverEchoesOldSecretAndAutoTestsConnectionOnSave() = runTest(dispatcher) {
+        val gateway = FakeAccountsGateway().apply {
+            listResult = Result.success(
+                listOf(
+                    Account(
+                        id = 1,
+                        name = "工作邮箱",
+                        provider = "qq",
+                        email = "work@qq.com",
+                        hasSecret = true,
+                        pollInterval = 600,
+                        color = "#22c55e",
+                    ),
+                ),
+            )
+            testResult = Result.success(ConnectionTest(ok = true, msg = "连接正常"))
+        }
+        val viewModel = AccountsViewModel(gateway)
+        viewModel.onEnter()
+        advanceUntilIdle()
+
+        viewModel.onEvent(AccountsEvent.StartEdit(1))
+        assertEquals(1, viewModel.state.value.editingId)
+        assertEquals("工作邮箱", viewModel.state.value.editName)
+        // 即使账户已存有密钥，编辑框也绝不回显旧密钥
+        assertEquals("", viewModel.state.value.editSecret)
+
+        viewModel.onEvent(AccountsEvent.EditNameChanged("企业主力邮箱"))
+        viewModel.onEvent(AccountsEvent.EditSecretChanged(" new-app-pass-16 "))
+        viewModel.onEvent(AccountsEvent.SubmitEdit)
+        advanceUntilIdle()
+
+        assertEquals(1, gateway.updates.size)
+        val (updatedId, body) = gateway.updates.single()
+        assertEquals(1, updatedId)
+        assertEquals("企业主力邮箱", body.name)
+        assertEquals("qq", body.provider)
+        assertEquals("work@qq.com", body.email)
+        assertEquals("new-app-pass-16", body.secret)
+        assertEquals(600, body.pollInterval)
+        assertEquals("#22c55e", body.color)
+        // 保存成功后自动做一次连接测试并显示结果，同时清空内存中的输入密钥
+        assertEquals(listOf(1), gateway.tests)
+        assertEquals(0, viewModel.state.value.editingId)
+        assertEquals("", viewModel.state.value.editSecret)
+        assertEquals("已保存 A1 · 连接正常", viewModel.state.value.notice)
+    }
+
+    @Test
+    fun editProbeFailureKeepsFormOpenAndShowsError() = runTest(dispatcher) {
+        val gateway = FakeAccountsGateway().apply {
+            updateResult = Result.failure(
+                ApiError.Server(400, "连接测试失败: 邮箱服务器拒绝登录，请检查授权码或密码"),
+            )
+        }
+        val viewModel = AccountsViewModel(gateway)
+        viewModel.onEnter()
+        advanceUntilIdle()
+
+        viewModel.onEvent(AccountsEvent.StartEdit(1))
+        viewModel.onEvent(AccountsEvent.EditSecretChanged("wrong-secret"))
+        viewModel.onEvent(AccountsEvent.SubmitEdit)
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.state.value.editingId)
+        assertEquals(
+            "连接测试失败: 邮箱服务器拒绝登录，请检查授权码或密码",
+            viewModel.state.value.editError,
+        )
+        assertTrue(gateway.tests.isEmpty())
     }
 }

@@ -1,8 +1,11 @@
 package com.mailhub.client.ui.screens.detail
 
 import com.mailhub.client.data.model.Account
+import com.mailhub.client.data.model.DecisionRecord
 import com.mailhub.client.data.model.MessageDetail
 import com.mailhub.client.ui.screens.common.PageMeta
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** 服务器时间 2026-11-04 08:54 UTC（上海 16:54），与其它截图共用同一时刻。 */
 const val DetailFixtureNowTs: Double = 1793782440.0
@@ -56,6 +59,14 @@ fun plainDetail(): MessageDetail = MessageDetail(
     bodyTruncated = 1,
 )
 
+/** 一封无风险订阅邮件，具有纯 ASCII RFC 8058 一键退订目标。 */
+fun unsubscribeDetail(): MessageDetail = plainDetail().copy(
+    senderAddr = "digest@example.com",
+    unsubscribe = 1,
+    unsubscribeKind = "one_click",
+    unsubscribeTarget = "https://list.example.com/unsubscribe?token=screenshot-only",
+)
+
 /** 一封高风险邮件：带风险平涂块、验证码、判定依据，正文仍是纯文本。 */
 fun riskyDetail(): MessageDetail = MessageDetail(
     id = 42,
@@ -97,4 +108,53 @@ fun detailFixtureState(message: MessageDetail): DetailUiState = DetailUiState(
     message = message,
     accounts = DetailFixtureAccounts,
     categories = DetailFixtureCategories,
+)
+
+/** 截图与单测共用的三省六部历史裁决示例。 */
+fun sampleDecisions(): List<DecisionRecord> = listOf(
+    DecisionRecord(
+        id = 12,
+        runId = 4,
+        ts = DetailFixtureNowTs - 600,
+        version = "mailhub-three-six-v2",
+        ministry = "礼部",
+        categoryBefore = "其他",
+        categoryAfter = "通知",
+        confidence = 0.88,
+        source = "ai",
+        fallback = 0,
+        reason = "门下省复核通过：产品更新公告属于例行通知。",
+        evidence = JsonObject(
+            linkedMapOf(
+                "sender_kind" to JsonPrimitive("automated"),
+                "subscription" to JsonPrimitive(true),
+                "bulk" to JsonPrimitive(true),
+                "risk_level" to JsonPrimitive("none"),
+                "rule_category" to JsonPrimitive("通知"),
+                "ai_consulted" to JsonPrimitive(true),
+            ),
+        ),
+    ),
+    DecisionRecord(
+        id = 8,
+        runId = 2,
+        ts = DetailFixtureNowTs - 1400,
+        version = "mailhub-three-six-v2",
+        ministry = "礼部",
+        categoryBefore = "其他",
+        categoryAfter = "通知",
+        confidence = 0.62,
+        source = "rule",
+        fallback = 0,
+        reason = "发件域名命中已知订阅与通知规则。",
+        evidence = JsonObject(
+            linkedMapOf(
+                "sender_kind" to JsonPrimitive("automated"),
+                "subscription" to JsonPrimitive(true),
+                "risk_level" to JsonPrimitive("none"),
+                "rule_category" to JsonPrimitive("通知"),
+                "ai_consulted" to JsonPrimitive(false),
+            ),
+        ),
+    ),
 )

@@ -119,17 +119,18 @@ medium/high 风险邮件强制归入「可疑」分类并进入只读风险观�
 - **被策略拦截的动作同样留痕**（`allowed=0`），可在安全中心看到拦截原因。
 - 每次自动治理另写 `governance_runs`/`governance_decisions`，可追踪版本、六部归属、回退原因与分类前后值。
 - 可撤销动作提供 `/api/audit/{id}/undo`；不可逆动作（purge）明确拒绝撤销请求，不给虚假承诺。
+- 审计日志可导出为 JSON/CSV（`GET /api/audit/export`）：需要登录，默认最多 5000 条/次，只含动作元数据，不含 `target_ids` 与 `undo_payload`，原因文本中的邮箱地址会遮蔽为 `***@域名`；CSV 对公式注入字符加前导单引号。
 - 日志中不写入任何凭证。
 
 ## 八、其他已实现的安全措施
 
 - 授权码/OAuth Token 用 Fernet 加密落库，密钥由 `MAILHUB_SECRET` 经 HKDF-SHA256 派生，主密钥在 `/opt/mailhub/.env`（0600）。更换密钥时把旧值设为 `MAILHUB_SECRET_PREVIOUS` 重启一次，启动时会把所有凭据改用新密钥重新加密；解密失败会写警告日志（不含密文）
-- 会话保存在服务端（只存令牌的 SHA-256）：网页端 cookie 为 `httponly` + `secure` + `samesite=lax`，原生客户端使用 `Authorization: Bearer <token>` 认证。支持列出已登录设备与单独吊销；登出只吊销当前设备；修改密码或"退出所有设备"会吊销全部会话
+- 会话保存在服务端（只存令牌的 SHA-256）：网页端 cookie 为 `httponly` + `samesite=lax`；HTTPS（含反代 HTTPS）下强制 `secure`，只有本机/私有网段的明文 HTTP 调试才允许省略 `secure`。不信任客户端可伪造的 `X-Forwarded-Proto`，反代场景由 uvicorn 的 `--proxy-headers --forwarded-allow-ips=127.0.0.1` 把可信代理头转成请求 scheme。原生客户端使用 `Authorization: Bearer <token>` 认证。支持列出已登录设备与单独吊销；登出只吊销当前设备；修改密码或"退出所有设备"会吊销全部会话
 - 除登录（`/api/login`）与健康检查（`/api/health`）外，免会话的接口只有 OAuth 回调：`GET /api/oauth/{provider}/callback` 与 `POST /api/oauth/{provider}/fragment`（`provider` 只允许 `[a-z0-9_]+`，正则整段精确匹配，方法也必须是 GET / POST，不按 `/api/oauth/` 前缀放行）。安卓 App 用系统浏览器打开授权页（不引入 Custom Tabs），那里没有 MailHub 的 cookie，所以免会话；依据是这两个端点不读 cookie 也不读 Bearer，只按 `state` 定位事务：`state` 是 32 字节随机数，库里只存 SHA-256，10 分钟过期、只能消费一次，而 `/api/oauth/start` 本身要求登录。CSRF 的 Origin 校验对这些请求不变
 - 登录失败按来源 IP 指数退避：前 5 次不限，之后等待 60 秒并逐次翻倍，最长 1 小时；所有来源合计 10 分钟内失败 100 次时暂停登录
 - 首次启动生成的管理密码写入数据目录下的 `initial-admin-password.txt`（0600），日志里只有文件路径；改密码后该文件被删除
 - CSRF：会改变状态的 `/api` 请求必须来自本站（`Origin` 与 Host 或 `MAILHUB_PUBLIC_URL` 一致，或 `Sec-Fetch-Site: same-origin`）；跨站请求返回 403
-- 所有响应带 `X-Content-Type-Options`、`X-Frame-Options: DENY`、`Referrer-Policy` 和基础 CSP；完整 CSP 暂以 Report-Only 运行。前端已不再使用内联事件处理器，确认浏览器控制台没有违规后即可改为强制
+- 所有响应带 `X-Content-Type-Options`、`X-Frame-Options: DENY`、`Referrer-Policy` 和强制 CSP：`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'`（前端无内联脚本/内联事件处理器；邮件正文 iframe 另有更小的 meta CSP 默认拦截外链图片；OAuth 回调页单独声明所需的最小策略）
 - Onepush 推送配置（含各服务商令牌/密码）、Bark 推送地址（含设备 key）和 Telegram Bot Token 都用同一套 Fernet 密钥加密保存；设置接口只返回 Onepush 服务商名、Bark 是否已设置及其主机名、Telegram Token 是否已设置，从不返回凭据本身。旧版本留在 settings 里的明文值会在启动时自动迁移成密文并删除。推送内容只有分类、发件地址、主题前 80 字和验证码（开启验证码推送时）
 - nginx：80 端口只做 301 跳转到 HTTPS，启用 HSTS；所有服务商的 OAuth 回调不写访问日志
 - 邮件 HTML 在**全沙箱 iframe**（`sandbox=""`，禁脚本/表单/弹窗/同源）中渲染
@@ -158,6 +159,17 @@ medium/high 风险邮件强制归入「可疑」分类并进入只读风险观�
   - JobScheduler 每 15 分钟拉一次 `/api/changes`；
   - 通知一律 `VISIBILITY_PRIVATE`，锁屏只显示「收到新验证码」这类公开版本，不显示发件人、主题和验证码；
   - 后台任务不写日志；收到 401 时不改动会话
+
+### RFC 8058 一键退订
+
+- 仅对同时含有效 `List-Unsubscribe` HTTPS 目标与 `List-Unsubscribe-Post: List-Unsubscribe=One-Click` 的低风险邮件开放一键退订。只接受 ASCII 主机名（原始 `xn--` punycode 可用，不做 IDNA 转换）；非 ASCII 主机只允许作为只读外部链接展示。拒绝 IP 字面量、非 HTTPS、userinfo 和非 443 端口。
+- 请求前只解析一次 DNS（最多等 5 秒，并计入整次请求的总时限），并拒绝任何非公网 IPv4/IPv6 记录；IPv4 映射 IPv6（`::ffff:`）与 NAT64 知名前缀（`64:ff9b::/96`，DNS64 / 464XLAT 网络合成的地址）都取出内嵌 IPv4 按 IPv4 规则判定，内嵌私网、环回或元数据地址同样拒绝；本地 NAT64 前缀 `64:ff9b:1::/48` 映射方式不定，整段拒绝。使用已校验 IP 直连，不经系统或环境代理；TLS 使用域名 SNI 并核对证书 SAN，握手和主机校验通过后才发送固定 RFC 8058 POST。拒绝重定向，不跟随 `3xx`。
+- 传输边界：只允许 TLSv1.2/1.3；DNS 解析超时 5 秒、连接超时 5 秒、整次请求总时限 10 秒（含 DNS）（超时返回 504，上游失败返回 502）；请求体固定为 26 字节 `List-Unsubscribe=One-Click` 并带 `Connection: close`；只解析响应状态行，最多读取 4KB。
+- 频率与幂等：必须单封二次确认（未确认返回 409 `code=confirm_required`）；同一封邮件并发请求返回 409 `code=in_progress`；已退订的邮件幂等返回 `already_unsubscribed`；全局每 60 秒最多 10 次，单封失败后冷却 10 秒，超限返回 429 并带 `Retry-After`。
+- 隐私：请求会让对方服务器看到发起方的公网 IP（连接服务器模式为 MailHub 服务器，本机模式为手机），并确认该邮箱收到过这封邮件；确认弹窗会写明这一点。
+- 退订 URL 的路径和查询串可能带识别令牌，只用于完成该请求；应用日志、审计、异常与 HTTP 错误响应不记录或回显这些部分，错误信息最多包含 ASCII 主机名。
+- 高/中风险与「可疑」邮件不提供自动退订入口。`https_link` 仅由用户在外部浏览器打开，`mailto` 和迁移前的存量退订头为只读提示。
+- **代理取舍**：自动退订刻意绕过 HTTP/SOCKS 代理，以免代理侧 DNS 解析绕过本机 SSRF 检查。只允许经代理上网的网络会导致自动退订超时或失败；详情页的一键退订区同时保留「在外部浏览器打开」入口，用户可改由浏览器自行完成退订。该限制适用于 Python 服务端与 Android 本机 `:core`。
 
 ### 安卓本机模式
 
@@ -192,17 +204,17 @@ medium/high 风险邮件强制归入「可疑」分类并进入只读风险观�
 |---|---|---|
 | 多用户与 userId 隔离 | ❌ 未实现 | 单管理员设计，所有数据属同一人；无 userId 列，**不适合多租户部署** |
 | CSRF Token | ⚠️ 部分 | 用 Origin / Sec-Fetch-Site 校验代替独立 token（见第八节） |
-| Gmail API / Microsoft Graph 原生 Connector | ❌ 未实现 | Gmail 走 IMAP + 应用专用密码；Outlook 走 OAuth 但仍是 IMAP 协议，非 Graph API |
+| Gmail API / Microsoft Graph 原生 Connector | ⚠️ 框架就绪 | `connectors.py` 已提供可扩展连接器抽象与注册表；默认实现为 IMAP，尚未内置 Graph/Gmail REST API |
 | IMAP IDLE 实时推送 | ❌ 未实现 | 使用轮询 + 查询驱动的突发同步 |
-| 规则模拟器 | ❌ 未实现 | 规则可增删，但无"预览会匹配哪些邮件"功能 |
+| 规则模拟器 | ✅ 已实现 | 支持关键词/正则模式只读预览命中数量与样例（`/api/rules/preview`），可一键应用到现有本地邮件（不覆写中高风险邮件） |
 | 可视化规则编辑器 / 嵌套条件 DSL | ⚠️ 部分 | 仅支持单条件（字段 + 正则 + 分类），无 any/all 嵌套 |
-| 退订管理 | ❌ 未实现 | 仅识别 List-Unsubscribe 头并归类为「订阅」，无退订执行入口 |
+| 退订管理 | ✅ 已实现 | RFC 8058 一键退订与只读外部链接提示；安全边界和代理取舍见上文 |
 | 账单金额/截止日期结构化提取 | ❌ 未实现 | 仅分类为「账单」，未提取金额、商家、到期日，无提醒生成 |
 | 待办/提醒系统 | ❌ 未实现 | 策略表里有 `remind` 动作定义，但无提醒存储与触达 |
 | 分类完整度 | ⚠️ 部分 | 实现 8 类，规格要求的 17 类中缺「等待回复/支付交易/快递行程/社交/系统告警/垃圾邮件」等 |
-| 死信队列 / 指数退避 | ⚠️ 部分 | AI 临时失败有指数退避重试；邮件同步失败只记录 `last_error` 并在下个轮询周期重试，无正式 DLQ |
-| 数据导出 | ❌ 未实现 | 可直接取 SQLite 文件，无导出 API |
-| 定时数据库备份 | ❌ 未实现 | 仓库内没有备份任务；可按 DEPLOY_OAUTH.md 第 7 节用 `sqlite3 .backup` 自行配置定时任务，数据库须与 `MAILHUB_SECRET` 成对备份 |
+| 死信队列 / 指数退避 | ⚠️ 部分 | AI 临时失败有指数退避重试；邮箱连接器内置瞬时网络重试，单账户连续同步失败自动退避（2 分钟起翻倍至 1 小时，手动同步可立即清除）；无正式 DLQ |
+| 数据导出 | ✅ 已实现 | 审计日志可导出 JSON/CSV（脱敏、需登录）；完整数据库可用 SQLite 在线热备（`POST /api/backup/database`，备份内凭据仍为密文，会话与 OAuth 临时事务已清空） |
+| 定时数据库备份 | ⚠️ 部分 | 已提供登录鉴权的按需热备接口，但仓库内没有定时任务；可按 DEPLOY_OAUTH.md 第 7 节用 `sqlite3 .backup` 或调用该接口自行配置定时任务，数据库须与 `MAILHUB_SECRET` 成对备份 |
 | 密钥轮换 | ✅ 已实现 | 设置 `MAILHUB_SECRET_PREVIOUS` 为旧值后重启，凭据自动改用新密钥加密；之后可移除该变量 |
 | 安卓证书固定（pinning） | ❌ 未实现 | 信任系统 CA。自部署服务器的证书经常更换（例如 Let's Encrypt 自动续期），固定证书容易把自己锁在外面 |
 | 安卓 root / 调试器检测 | ❌ 未实现 | 设备被 root 后，Keystore 和应用沙箱都不再可信；本项目不做对抗。连接服务器模式的令牌风险靠服务端吊销兜底，本机模式没有这层兜底 |
@@ -219,7 +231,7 @@ MAILHUB_SECRET=test venv/bin/python -m pytest tests/ -q
 
 GitHub Actions 在每次推送和 PR 时运行全部测试（`.github/workflows/ci.yml`）。覆盖提示词注入（8 载荷）、AI 自动降级、门下省护栏与 AI 判定范围、三省六部路由、中风险/注入自动标记、治理幂等与脱敏审计、裁决后推送、策略分级、受保护分类、清理白名单、安全扫描、规则引擎与分类基准语料、Message-ID 去重、软删除与邮件解析，以及受保护邮件的确认顺序、服务器动作的线程连接、IMAP 只清除自己的邮件、UIDVALIDITY 重建与同步水位。
 
-测试全部使用合成邮件 fixture，仓库内无任何真实邮件或凭证。
+测试全部使用合成邮件 fixture，仓库内无任何真实邮件或凭证。新增测试还覆盖强制 CSP 响应头、SQLite 热备的会话清理与完整性、审计导出的邮箱打码/字段裁剪/CSV 公式注入防护，以及自定义规则正则的 ReDoS 拒绝。
 
 ## 邮箱 OAuth 登录
 

@@ -381,20 +381,25 @@ class LocalApiWriteTest {
     }
 
     @Test
-    fun outOfIntPortIsRejectedInsteadOfWrappingTo993() {
+    fun outOfRangePortIsRejectedInResolveHostWithoutProbing() {
         withWriteApi { api, db, backend ->
-            val response = api.handle(
-                LocalRequest(
-                    "POST",
-                    "/api/accounts",
-                    body = """{"email":"big@example.com","provider":"custom",
-                              "imap_host":"imap.example","secret":"p","imap_port":4294968289}""",
-                ),
-            )
-            assertEquals(400, response.status)
-            assertTrue(response.detailText(), response.detailText().startsWith("连接测试失败: "))
+            for (badPort in listOf(4294968289L, 70000L, -1L)) {
+                val response = api.handle(
+                    LocalRequest(
+                        "POST",
+                        "/api/accounts",
+                        body = """{"email":"big@example.com","provider":"custom",
+                                  "imap_host":"imap.example","secret":"p","imap_port":$badPort}""",
+                    ),
+                )
+                assertEquals("port=$badPort", 400, response.status)
+                assertEquals(
+                    "IMAP 端口超出范围，请填写 1-65535 之间的端口",
+                    response.detailText(),
+                )
+            }
             assertFalse("越界端口不该入库", accountExists(db, "big@example.com"))
-            assertTrue("越界端口不该拿截断后的值去探测", backend.calls.isEmpty())
+            assertTrue("越界端口不该发起探测", backend.calls.isEmpty())
         }
     }
 
@@ -446,6 +451,26 @@ class LocalApiWriteTest {
         assertTrue(text, text.contains("${request.body!!.length} 字符"))
         for (secret in listOf("top-secret", "sk-live", "super-secret-token")) {
             assertFalse("toString 里不能出现 $secret：$text", text.contains(secret))
+        }
+    }
+
+    @Test
+    fun updateCategoryRejectsCreateRuleInLocalModeWithoutWritingAnything() {
+        withWriteApi { api, db, _ ->
+            val auditBefore = db.queryOne("SELECT COUNT(*) c FROM audit_log")?.long("c")
+            for (ruleKind in listOf("sender", "domain")) {
+                val response = api.handle(
+                    LocalRequest(
+                        "POST",
+                        "/api/messages/1/category",
+                        body = """{"category":"重要","create_rule":"$ruleKind"}""",
+                    ),
+                )
+                assertEquals(ruleKind, 400, response.status)
+                assertEquals("本机模式暂不支持创建自定义规则", response.detailText())
+            }
+            assertEquals("通知", db.queryOne("SELECT category FROM messages WHERE id=1")?.str("category"))
+            assertEquals(auditBefore, db.queryOne("SELECT COUNT(*) c FROM audit_log")?.long("c"))
         }
     }
 

@@ -57,6 +57,54 @@ class DbTest {
         assertTrue(db.ftsSearchAvailable())
     }
 
+    // ---------- 旧库升级 ----------
+
+    /**
+     * v2.3.0 建的本机库升级到 v2.4.0 时只差 RFC 8058 退订三列（当前 SCHEMA 与 v2.3.0
+     * 完全一致，v2.3.0 的 MIGRATIONS 也仅少这三条）。用 DROP COLUMN 精确还原 v2.3.0 的
+     * `messages` 表后，再跑一次 [Db.initDb] 应平滑补列、不丢旧数据；新设置项在旧库没有
+     * 值时走默认值。
+     */
+    @Test
+    fun v230DatabaseUpgradesSmoothly() = withTempDb { db ->
+        db.initDb()
+
+        // 还原 v2.3.0：这三列是 v2.4.0 新增的，旧库没有。
+        db.execute("ALTER TABLE messages DROP COLUMN unsubscribe_kind")
+        db.execute("ALTER TABLE messages DROP COLUMN unsubscribe_target")
+        db.execute("ALTER TABLE messages DROP COLUMN unsubscribed_ts")
+
+        val accountId = insertAccount(db, "旧库账户")
+        insertMessage(db, accountId, uid = 1, subject = "旧库邮件")
+
+        // v2.4.0 新增的 imap_idle_enabled 设置项在旧库没有值，应读默认值（关闭）。
+        assertEquals(false, SettingsSchema.getBool(db, "imap_idle_enabled"))
+
+        db.initDb()
+
+        val cols = db.query("PRAGMA table_info(messages)").map { it.str("name") }
+        assertTrue("缺 unsubscribe_kind 列", "unsubscribe_kind" in cols)
+        assertTrue("缺 unsubscribe_target 列", "unsubscribe_target" in cols)
+        assertTrue("缺 unsubscribed_ts 列", "unsubscribed_ts" in cols)
+
+        assertEquals("旧数据应完整保留", 1L, count(db, "SELECT count(*) FROM messages"))
+        assertEquals(
+            "旧邮件内容不应改变",
+            "旧库邮件",
+            db.queryOne("SELECT subject FROM messages WHERE uid=1")?.str("subject"),
+        )
+        val migrated = db.queryOne(
+            "SELECT unsubscribe_kind, unsubscribe_target, unsubscribed_ts FROM messages WHERE uid=1",
+        )
+        assertEquals("旧邮件 unsubscribe_kind 应为默认空串", "", migrated?.str("unsubscribe_kind"))
+        assertEquals("旧邮件 unsubscribe_target 应为默认空串", "", migrated?.str("unsubscribe_target"))
+        assertEquals(0.0, migrated?.double("unsubscribed_ts") ?: -1.0, 0.0)
+
+        // 补列后仍幂等。
+        db.initDb()
+        assertEquals("重复升级不应丢数据", 1L, count(db, "SELECT count(*) FROM messages"))
+    }
+
     // ---------- FTS 触发器 ----------
 
     /** 插入、改 subject、删除之后，messages_fts MATCH 的结果都要跟着变。 */

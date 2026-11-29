@@ -64,6 +64,11 @@ def test_domains_are_unique():
     ("a@company.example", "custom"), ("not-an-email", "custom"),
     ("a@Yahoo.com", "yahoo"), ("a@ymail.com", "yahoo"), ("a@yahoo.com.tw", "yahoo"),
     ("a@yahoo.co.jp", "custom"),
+    ("a@icloud.com", "icloud"), ("a@ME.com", "icloud"), ("a@mac.com", "icloud"),
+    ("a@aliyun.com", "aliyun"),
+    ("a@fastmail.com", "fastmail"), ("a@fastmail.fm", "fastmail"),
+    ("a@messagingengine.com", "fastmail"),
+    ("a@zohomail.com", "zoho"), ("a@zoho.com", "zoho"), ("a@zohomail.cn", "custom"),
 ])
 def test_detect(email, expected):
     assert providers.detect(email) == expected
@@ -155,6 +160,27 @@ def test_yahoo_uses_app_password_only(clean_accounts):
     # 没有 OAuth 通道，也就不提示去配置 OAuth
     assert yahoo["oauth"] == {"browser": False, "device": False} and yahoo["oauth_hint"] == ""
     assert not providers.needs_imap_id("yahoo")
+
+
+def test_new_app_password_presets_expose_guides_and_keep_custom_last(clean_accounts):
+    keys = list(providers.PROVIDERS)
+    assert keys[-1] == "custom"
+    public = oauth_auth.public_providers()
+    expected_hosts = {
+        "icloud": "imap.mail.me.com",
+        "aliyun": "imap.aliyun.com",
+        "alimail": "imap.qiye.aliyun.com",
+        "fastmail": "imap.fastmail.com",
+        "zoho": "imap.zoho.com",
+    }
+    for key, host in expected_hosts.items():
+        info = public[key]
+        assert info["host"] == host and info["port"] == 993
+        assert [m["type"] for m in info["methods"]] == ["app_password"]
+        assert not providers.needs_imap_id(key)
+    assert "HT202304" in public["icloud"]["methods"][0]["troubleshoot"]
+    assert "email 字段" in public["icloud"]["methods"][0]["troubleshoot"]
+    assert "imappro.zoho.com" in public["zoho"]["note"]
 
 
 def test_wrong_password_hint_names_the_app_password(clean_accounts, monkeypatch):

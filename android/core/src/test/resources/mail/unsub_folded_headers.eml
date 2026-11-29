@@ -1,0 +1,10 @@
+From: Digest <digest@shop.example>
+To: bob@corp.example
+Subject: Folded Unsubscribe Headers
+Date: Tue, 05 Nov 2024 10:30:00 +0800
+List-Unsubscribe: <mailto:leave@shop.example>,
+	<https://list.shop.example/folded?token=folded>
+List-Unsubscribe-Post: List-Unsubscribe=One-Click;
+	version=1
+
+这是正文。

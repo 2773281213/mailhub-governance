@@ -4,13 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="color-scheme" content="light">
-<meta name="theme-color" content="#f0f4f9">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#eef3f9">
 <title>MailHub · 邮箱中枢</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>📬</text></svg>">
-<link rel="preload" href="/vendor/outfit-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/vendor/outfit-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/static/style.css?v=14">
+<link rel="stylesheet" href="/static/style.css?v=18">
 </head>
 <body>
 
@@ -27,17 +25,18 @@
     </div>
     <h1>MailHub</h1>
     <p class="login-sub">多邮箱聚合 · 验证码提取 · 三省六部自动分拣</p>
+    <p id="login-init-hint" class="login-init-hint hidden"></p>
     <form id="login-form">
       <input id="login-password" type="password" placeholder="管理密码" autocomplete="current-password" required>
       <button type="submit" class="btn primary block">进入</button>
     </form>
-    <p id="login-error" class="login-error"></p>
+    <p id="login-error" class="login-error" role="alert"></p>
   </div>
 </div>
 
 <!-- 应用外壳 -->
 <div id="app" class="app hidden">
-  <aside class="sidebar">
+  <aside class="sidebar" aria-label="主导航">
     <div class="brand">
       <span class="brand-icon">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="url(#bg1)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -50,28 +49,41 @@
       <span class="brand-text">MailHub</span>
     </div>
     <nav>
-      <a href="#/dashboard" data-view="dashboard">
+      <a href="#/dashboard" data-view="dashboard" title="仪表盘">
         <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5.5" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="2"/></svg></span>
         <span>仪表盘</span></a>
-      <a href="#/inbox" data-view="inbox">
+      <a href="#/inbox" data-view="inbox" title="收件箱">
         <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3.5 7 7.3 5.2a2 2 0 0 0 2.4 0L20.5 7"/></svg></span>
         <span>收件箱</span><b id="nav-unread" class="nav-badge hidden"></b></a>
-      <a href="#/otp" data-view="otp">
+      <a href="#/otp" data-view="otp" title="验证码看板">
         <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="4.2"/><path d="M12.2 12H21"/><path d="M17.5 12v3.4"/><path d="M20.4 12v2.4"/></svg></span>
         <span>验证码</span></a>
-      <a href="#/safety" data-view="safety">
+      <a href="#/safety" data-view="safety" title="安全中心">
         <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v6c0 4.4 3.1 7.9 7.5 9 4.4-1.1 7.5-4.6 7.5-9V6Z"/><path d="m9.2 12 2 2 3.6-3.8"/></svg></span>
         <span>安全中心</span><b id="nav-review" class="nav-badge hidden"></b></a>
-      <a href="#/accounts" data-view="accounts">
+      <a href="#/accounts" data-view="accounts" title="邮箱账户">
         <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg></span>
         <span>账户</span></a>
-      <a href="#/settings" data-view="settings">
+      <a href="#/settings" data-view="settings" title="设置">
         <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 14.5a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.12a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.12A1.7 1.7 0 0 0 4.68 8.6a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08A1.7 1.7 0 0 0 10.25 2.8V3a2 2 0 1 1 4 0v.12a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.12a1.7 1.7 0 0 0-1.48 1.35Z"/></svg></span>
         <span>设置</span></a>
     </nav>
+    <div id="sync-live-pill" class="sync-live-pill hidden" aria-live="polite"></div>
     <div class="sidebar-foot">
-      <button id="btn-sync-all" class="btn ghost block" title="立即同步全部账户">↻ 全部同步</button>
-      <button id="btn-logout" class="btn ghost block">退出登录</button>
+      <button id="btn-sync-all" class="btn ghost block" title="立即同步全部账户" aria-label="立即同步全部账户">
+        <span class="foot-ico">↻</span><span class="foot-lbl">全部同步</span>
+      </button>
+      <div class="foot-mini-row">
+        <button id="btn-theme" class="btn ghost sm" title="切换浅色/深色主题" aria-label="切换主题">
+          <span class="foot-ico" id="theme-ico">☾</span><span class="foot-lbl" id="theme-lbl">深色</span>
+        </button>
+        <button id="btn-shortcuts" class="btn ghost sm" title="键盘快捷键 (?)" aria-label="键盘快捷键">
+          <span class="foot-ico">?</span><span class="foot-lbl">快捷键</span>
+        </button>
+      </div>
+      <button id="btn-logout" class="btn ghost block" title="退出登录" aria-label="退出登录">
+        <span class="foot-ico">⎋</span><span class="foot-lbl">退出登录</span>
+      </button>
     </div>
   </aside>
 
@@ -87,16 +99,15 @@
 
 <!-- 邮件详情抽屉 -->
 <div id="drawer-mask" class="drawer-mask hidden"></div>
-<div id="drawer" class="drawer hidden"></div>
+<div id="drawer" class="drawer hidden" role="dialog" aria-modal="true" aria-label="邮件详情"></div>
 
 <!-- 通用弹窗 -->
 <div id="modal-mask" class="modal-mask hidden">
-  <div id="modal" class="modal"></div>
+  <div id="modal" class="modal" role="dialog" aria-modal="true"></div>
 </div>
 
-<div id="toast" class="toast hidden"></div>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-<script src="/vendor/echarts.min.js"></script>
-<script src="/static/app.js?v=18"></script>
+<script src="/static/app.js?v=25"></script>
 </body>
 </html>

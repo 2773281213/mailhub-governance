@@ -149,10 +149,12 @@ class SecurityViewModel(
         viewModelScope.launch {
             gateway.undo(auditId).fold(
                 onSuccess = { result ->
-                    finishWithNotice(SecuritySection.Audit, "已撤销，恢复 ${result.restored} 封")
-                    // 撤销会改审计记录本身，也可能把邮件从回收站里拿回来
+                    val note = if (result.ruleNote.isNotBlank()) "（${result.ruleNote}）" else ""
+                    finishWithNotice(SecuritySection.Audit, "已撤销，恢复 ${result.restored} 封$note")
+                    // 撤销会改审计记录本身，也可能把邮件移回回收站或恢复回风险观察
                     load(SecuritySection.Audit)
                     load(SecuritySection.Trash)
+                    load(SecuritySection.Review)
                 },
                 onFailure = { error -> finishWithNotice(SecuritySection.Audit, apiErrorText(error)) },
             )

@@ -6,7 +6,7 @@ MailHub Governance 是一个本地优先的多邮箱聚合与自动治理服务�
 
 ## 功能概览
 
-- 聚合 QQ、网易 163/126/yeah.net、Gmail、Outlook、Yahoo 和自定义 IMAP 邮箱。
+- 聚合 QQ、网易 163/126/yeah.net、Gmail、Outlook、Yahoo、iCloud、阿里云邮箱、Fastmail、Zoho 和自定义 IMAP 邮箱。
 - 输入邮箱地址后自动识别服务商；未知域名才显示高级 IMAP 设置。
 - 网易邮箱使用各自的 IMAP SSL 主机，并在认证后发送 RFC 2971 `ID`。
 - Outlook 支持项目自有 Microsoft 应用的浏览器 OAuth 和设备码登录，设备凭据保留在服务器端。
@@ -61,6 +61,11 @@ MailHub Governance 是一个本地优先的多邮箱聚合与自动治理服务�
 | Gmail | `gmail.com`, `googlemail.com` | 浏览器 OAuth（需 Google 客户端）、应用专用密码 | `imap.gmail.com:993` |
 | Yahoo | `yahoo.com`、`ymail.com`、`rocketmail.com` 及各地区 `yahoo.*` | 应用专用密码 | `imap.mail.yahoo.com:993` |
 | Outlook / Hotmail | `outlook.com`, `hotmail.com`, `live.com`, `msn.com` | 浏览器 OAuth、设备码（需 Microsoft 客户端） | `outlook.office365.com:993` |
+| iCloud 邮箱 | `icloud.com`, `me.com`, `mac.com` | App 专用密码 | `imap.mail.me.com:993` |
+| 阿里云邮箱 | `aliyun.com` | 三方客户端安全密码 | `imap.aliyun.com:993` |
+| 阿里企业邮 | 企业自有域名，需手动选择 | 三方客户端安全密码 | `imap.qiye.aliyun.com:993` |
+| Fastmail | `fastmail.com`, `fastmail.fm`, `messagingengine.com` | App Password | `imap.fastmail.com:993` |
+| Zoho 邮箱 | `zohomail.com`, `zoho.com` | 应用专用密码（企业自有域或区域站点走自定义 IMAP） | `imap.zoho.com:993` |
 | 自定义 | 其他域名 | 密码 | 手工填写 |
 
 网易邮箱登录名必须是完整邮箱地址，凭据必须是客户端授权密码而不是网页登录密码。同一个邮箱不能重复添加，需要更换凭据或重新授权时在账户卡片上「编辑」或「重新授权」。OAuth 客户端的配置见 [OAUTH_SETUP.md](OAUTH_SETUP.md)。
@@ -69,10 +74,12 @@ MailHub Governance 是一个本地优先的多邮箱聚合与自动治理服务�
 
 ```text
 app.py             FastAPI 路由、账户和消息操作
+connectors.py      可扩展邮箱连接器抽象、注册表与瞬时网络重试
 providers.py       服务商注册表：域名、IMAP 主机、认证方式
 mail_client.py     IMAP 会话、网易 ID、邮件解析
 oauth_auth.py      OAuth、设备码、可用认证方式和账户探测
 sync.py            多账户同步与凭据解析
+imap_idle.py       实验性、默认关闭的只读 IMAP IDLE 唤醒器
 governance.py      三省六部治理编排和审计
 rules.py           本地分类规则（验证码提取、群发信号、置信度）
 policy.py          外部动作安全策略
@@ -99,6 +106,8 @@ cp .env.example .env
 
 `MAILHUB_TZ` 决定「今天」、近 14 天统计和晨报使用的时区，默认 `Asia/Shanghai`；填了无效的时区名会在启动时打印一行警告并回退到 `Asia/Shanghai`。
 
+设置页「自动清理与同步」还提供 **IMAP IDLE 实时唤醒**（也可通过环境变量 `MAILHUB_IMAP_IDLE=1` 临时覆盖）：该功能标注为**实验性、默认关闭、未经真实服务器长时间验证**。关闭时不会启动任何线程或建立连接；开启后仅使用只读 `EXAMINE INBOX` + `IDLE` 监听新邮件通知并防抖触发常规同步，每账户最多 1 条连接、全局上限 6 条，且严格遵守同步连续失败退避。
+
 ## 本地运行
 
 ```bash
@@ -123,6 +132,14 @@ uvicorn app:app --host 127.0.0.1 --port 8018
 
 打开 `http://127.0.0.1:8018`。
 
+也可以使用跨平台一键启动脚本（自动读取或首次生成 `.env` 中的随机 `MAILHUB_SECRET`，无需手动导出环境变量）：
+
+```bash
+python scripts/run_local.py --open
+# 零配置体验合成演示数据（不接真实邮箱，演示密码 demo-pass-2026）：
+python scripts/run_local.py --demo --open
+```
+
 ### 演示数据
 
 只想看看界面、不接真实邮箱时，可以生成一个完全合成的数据库：
@@ -134,11 +151,21 @@ $env:MAILHUB_SECRET = "demo-secret-not-for-production-0123456789"
 
 脚本只创建 `imap_host=demo.invalid` 的禁用账户，发件域全部是 `*.example`；库里只要有一个真实账户就会拒绝运行（`--reset` 也一样），`data/demo.db` 已被 `.gitignore` 排除。
 
+### 数据备份与导出
+
+登录后在「设置 → 数据备份与导出」可以：
+
+- **下载 SQLite 热备**：调用 `POST /api/backup/database`，用 SQLite 在线备份 API 生成一致快照。默认保留服务端加密后的邮箱凭据（`MAILHUB_SECRET` 不在库中），会话表与 OAuth 临时事务已清空；也可传 `include_credentials=false` 剔除全部凭据并紧缩数据页；
+- **导出审计日志**：调用 `GET /api/audit/export?format=json|csv`（或带加密口令的 `POST /api/audit/export`），只导出动作元数据，邮箱地址会打码，CSV 已做公式注入防护；
+- **可选口令加密与离线解密**：备份与导出均可在 `POST` 请求体里传入 `passphrase`（至少 8 位，服务端不保存、不入日志），生成带版本与 KDF 参数头的 `MHBAK1`（`PBKDF2-HMAC-SHA256` + `AES-256-GCM`）容器，离线恢复运行 `python scripts/decrypt_backup.py -i backup.sqlite3.enc -o restored.sqlite3`。
+
+备份文件与原数据库同等敏感，请放在受控位置，并与 `.env` 中的 `MAILHUB_SECRET` 成对保管；没有密钥的备份无法解密邮箱凭据。
+
 ## 测试与质量门槛
 
 ```bash
 python -m pytest tests -q
-python -m py_compile *.py
+python -m compileall -q .
 node --check static/app.js
 ```
 

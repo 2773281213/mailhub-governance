@@ -46,6 +46,10 @@ data class ParsedMessage(
     val hasAttach: Int,
     /** 是否有 List-Unsubscribe 头，1 / 0 */
     val unsubscribe: Int,
+    /** RFC 8058 退订方式：`one_click` / `https_link` / `mailto` / `""` */
+    val unsubscribeKind: String = "",
+    /** 归一化后的退订目标 URI */
+    val unsubscribeTarget: String = "",
     /** [headerSignals] 的结果 */
     val headerSignals: Map<String, Boolean>,
     /** 第一条 Authentication-Results（收件服务器写的），截断到 2000 码点 */
@@ -101,6 +105,8 @@ fun unparsableMessage(clock: Clock? = null): ParsedMessage = ParsedMessage(
     bodyHtml = "",
     hasAttach = 0,
     unsubscribe = 0,
+    unsubscribeKind = "",
+    unsubscribeTarget = "",
     headerSignals = emptyMap(),
     authResults = "",
 )
@@ -176,6 +182,8 @@ private fun parseMessageOrThrow(raw: ByteArray, clock: Clock?, zone: TimeZone): 
         bodyHtml = bodyHtml.toString().cpSlice(0, 300000),
         hasAttach = hasAttach,
         unsubscribe = headers.unsubscribe,
+        unsubscribeKind = headers.unsubscribeKind,
+        unsubscribeTarget = headers.unsubscribeTarget,
         headerSignals = headers.headerSignals,
         authResults = headers.authResults,
     )

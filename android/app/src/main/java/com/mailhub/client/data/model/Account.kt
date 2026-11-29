@@ -9,6 +9,12 @@ data class Account(
     val name: String = "",
     val provider: String = "",
     val email: String = "",
+    @SerialName("imap_host") val imapHost: String = "",
+    @SerialName("imap_port") val imapPort: Int = 993,
+    @SerialName("auth_type") val authType: String = "password",
+    @SerialName("poll_interval") val pollInterval: Int = 300,
+    val color: String = "#38bdf8",
+    @SerialName("has_secret") val hasSecret: Boolean = false,
     // 后端 accounts.enabled 是 SQLite INTEGER 0/1，用 [IntAsBooleanSerializer] 兼容两种写法
     @Serializable(with = IntAsBooleanSerializer::class) val enabled: Boolean = true,
     @SerialName("last_sync") val lastSync: Double = 0.0,

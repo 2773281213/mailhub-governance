@@ -3,6 +3,7 @@ package com.mailhub.client.data.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class MessageSummary(
@@ -80,6 +81,11 @@ data class MessageDetail(
     @SerialName("display_category") val displayCategory: String = "",
     // 正文过大时后端只同步开头部分，1 表示被截断
     @SerialName("body_truncated") val bodyTruncated: Int = 0,
+    /** 是否包含退订头；旧存量邮件可能只有该布尔值而没有可用目标。 */
+    val unsubscribe: Int = 0,
+    @SerialName("unsubscribe_kind") val unsubscribeKind: String = "",
+    @SerialName("unsubscribe_target") val unsubscribeTarget: String = "",
+    @SerialName("unsubscribed_ts") val unsubscribedTs: Double = 0.0,
 ) {
     val isUnread: Boolean get() = unread == 1
     val hasAttachment: Boolean get() = hasAttach == 1
@@ -136,3 +142,104 @@ data class OtpItem(
     /** 是否被安全扫描判定为需要提醒的邮件。 */
     val isRisky: Boolean get() = riskLevelIsRisky(riskLevel)
 }
+
+/** 服务端 `/api/meta` 未返回 `categories` 时的 8 个基础分类兜底（顺序与 `rules.CATEGORIES` 一致）。 */
+val DefaultEditableCategories: List<String> = listOf(
+    "验证码", "重要", "账单", "安全", "可疑", "订阅", "通知", "其他",
+)
+
+@Serializable
+data class BatchCategoryRequest(
+    val ids: List<Long>,
+    val category: String,
+)
+
+@Serializable
+data class BatchCategoryResult(
+    val ok: Boolean = false,
+    val count: Int = 0,
+    val skipped: Int = 0,
+    @SerialName("skipped_reason") val skippedReason: String = "",
+    val category: String = "",
+    @SerialName("audit_id") val auditId: Long? = null,
+    val reversible: Boolean = false,
+)
+
+/** 单封邮件人工分类纠偏请求（`POST /api/messages/{id}/category`）；客户端不暴露顺手建规则参数。 */
+@Serializable
+data class CategoryUpdateRequest(
+    val category: String,
+    @SerialName("clear_risk") val clearRisk: Boolean = false,
+)
+
+@Serializable
+data class CategoryUpdateResult(
+    val ok: Boolean = false,
+    val id: Long = 0,
+    val category: String = "",
+    @SerialName("bill_tier") val billTier: String = "",
+    @SerialName("display_category") val displayCategory: String = "",
+    @SerialName("risk_level") val riskLevel: String = "none",
+    @SerialName("audit_id") val auditId: Long = 0,
+    @SerialName("rule_id") val ruleId: Long = 0,
+)
+
+/** RFC 8058 单封退订确认请求。 */
+@Serializable
+data class UnsubscribeRequest(val confirmed: Boolean = false)
+
+/** 退订结果；host 只包含 ASCII 主机名，不含令牌路径。 */
+@Serializable
+data class UnsubscribeResult(
+    val ok: Boolean = false,
+    val id: Long = 0,
+    @SerialName("already_unsubscribed") val alreadyUnsubscribed: Boolean = false,
+    @SerialName("unsubscribed_ts") val unsubscribedTs: Double = 0.0,
+    val host: String = "",
+)
+
+/** 裁决溯源接口返回的当前邮件治理快照。 */
+@Serializable
+data class DecisionCurrent(
+    val id: Long = 0,
+    val category: String = "",
+    @SerialName("bill_tier") val billTier: String = "",
+    @SerialName("display_category") val displayCategory: String = "",
+    val confidence: Double = 0.0,
+    val importance: Int = 0,
+    @SerialName("risk_level") val riskLevel: String = "none",
+    @SerialName("risk_reasons") val riskReasons: String = "",
+    @SerialName("governance_version") val governanceVersion: String = "",
+    @SerialName("governance_ministry") val governanceMinistry: String = "",
+    @SerialName("governance_action") val governanceAction: String = "",
+    @SerialName("governance_source") val governanceSource: String = "",
+    @SerialName("governance_reason") val governanceReason: String = "",
+    @SerialName("governance_ts") val governanceTs: Double = 0.0,
+)
+
+/** 单条自动三省六部裁决记录（`governance_decisions` 表行）。 */
+@Serializable
+data class DecisionRecord(
+    val id: Long = 0,
+    @SerialName("run_id") val runId: Long = 0,
+    val ts: Double = 0.0,
+    val version: String = "",
+    val ministry: String = "",
+    @SerialName("category_before") val categoryBefore: String = "",
+    @SerialName("category_after") val categoryAfter: String = "",
+    val confidence: Double = 0.0,
+    val source: String = "",
+    val fallback: Int = 0,
+    val reason: String = "",
+    val evidence: JsonObject = JsonObject(emptyMap()),
+) {
+    val isFallback: Boolean get() = fallback != 0
+}
+
+/** 单封邮件裁决溯源响应（`GET /api/messages/{id}/decisions`）。 */
+@Serializable
+data class MessageDecisions(
+    @SerialName("message_id") val messageId: Long = 0,
+    val current: DecisionCurrent = DecisionCurrent(),
+    val decisions: List<DecisionRecord> = emptyList(),
+)

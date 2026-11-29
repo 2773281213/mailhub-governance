@@ -87,6 +87,8 @@ class LocalApiTest {
                 "/api/messages" to mapOf("cursor" to "abc"),
                 "/api/messages/abc" to emptyMap(),
                 "/api/messages/1" to mapOf("mark_read" to "也许"),
+                "/api/messages/abc/decisions" to emptyMap(),
+                "/api/messages/1/decisions" to mapOf("limit" to "二十"),
             )
             for ((path, query) in cases) {
                 val response = api.handle(LocalRequest("GET", path, query))
@@ -417,6 +419,7 @@ class LocalApiTest {
             "/api/status",
             "/api/messages",
             "/api/messages/1",
+            "/api/messages/1/decisions",
             "/api/changes",
             "/api/otp",
             "/api/review",

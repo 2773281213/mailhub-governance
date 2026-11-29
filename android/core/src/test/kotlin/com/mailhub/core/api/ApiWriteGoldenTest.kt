@@ -8,6 +8,12 @@ import com.mailhub.core.golden.GoldenCase
 import com.mailhub.core.golden.str
 import com.mailhub.core.golden.strOrNull
 import com.mailhub.core.imap.ImapException
+import com.mailhub.core.net.OneClickUnsubscribe
+import com.mailhub.core.net.UnsubscribeBlockedException
+import com.mailhub.core.net.UnsubscribeHttpResult
+import com.mailhub.core.net.UnsubscribeTimeoutException
+import com.mailhub.core.net.UnsubscribeTransport
+import com.mailhub.core.net.UnsubscribeUpstreamException
 import com.mailhub.core.sync.ServerActionResult
 import com.mailhub.core.sync.SyncAccount
 import jakarta.mail.AuthenticationFailedException
@@ -53,6 +59,8 @@ import java.util.concurrent.locks.ReentrantLock
  */
 class ApiWriteGoldenTest {
 
+    private val unsubscribeTransport = GoldenUnsubscribeTransport()
+
     @Test
     fun replaysServerWriteRoutes() {
         val seed = ApiSeed.load("write_seed")
@@ -65,7 +73,7 @@ class ApiWriteGoldenTest {
             // 本机模式没有管理密码，这里只补一个非空占位值，让 db_state 的 settings 键集合一致
             db.setSetting("admin_hash", LOCAL_MODE_ADMIN_HASH_PLACEHOLDER)
             val backend = RecordingSyncBackend(db)
-            val api = apiFor(db, seed, sync = backend)
+            val api = apiFor(db, seed, sync = backend, unsubscribeTransport = unsubscribeTransport)
             Golden.replay("api_write", cases) { case ->
                 if (case.fn == "request") requests++
                 if (case.fn == "db_state") dbStates++
@@ -73,8 +81,8 @@ class ApiWriteGoldenTest {
             }
         }
         // 用例数变少说明脚本没有导出全，防止金标被悄悄削小
-        assertTrue("request 用例太少：$requests", requests >= 107)
-        assertEquals("db_state 用例要恰好五条", 5, dbStates)
+        assertTrue("request 用例太少：$requests", requests >= 125)
+        assertEquals("db_state 用例要恰好六条", 6, dbStates)
     }
 
     /**
@@ -118,6 +126,7 @@ class ApiWriteGoldenTest {
         case: GoldenCase,
     ): String? {
         val stubs = case.args["stubs"]?.jsonObject
+        unsubscribeTransport.mode = stubs?.strOrNull("unsubscribe") ?: "ok"
         backend.reset(
             probe = stubs?.strOrNull("probe") ?: "ok",
             serverAction = stubs?.strOrNull("server_action") ?: "all_ok",
@@ -197,7 +206,12 @@ class ApiWriteGoldenTest {
             )
         }
         val messages = db.query(
-            """SELECT id, account_id, uid, category, bill_tier, unread, deleted_ts, flag_push
+            """SELECT id, account_id, uid, category, importance, confidence, needs_review,
+                      risk_level, risk_reasons, template_key, bill_tier, bill_facets,
+                      bill_tier_locked, governance_version, governance_ministry,
+                      governance_action, governance_source, governance_reason, governance_ts,
+                      unread, deleted_ts, flag_push, unsubscribe_kind,
+                      unsubscribe_target, unsubscribed_ts
                FROM messages ORDER BY id""",
         ).map { row ->
             linkedMapOf<String, Any?>(
@@ -205,10 +219,27 @@ class ApiWriteGoldenTest {
                 "account_id" to row.long("account_id"),
                 "uid" to row.long("uid"),
                 "category" to row.str("category"),
+                "importance" to row.long("importance"),
+                "confidence" to row.double("confidence"),
+                "needs_review" to row.long("needs_review"),
+                "risk_level" to row.str("risk_level"),
+                "risk_reasons" to row.str("risk_reasons"),
+                "template_key" to row.str("template_key"),
                 "bill_tier" to row.str("bill_tier"),
+                "bill_facets" to parseOptionalJson((row.str("bill_facets") ?: "").ifEmpty { "{}" }),
+                "bill_tier_locked" to row.long("bill_tier_locked"),
+                "governance_version" to row.str("governance_version"),
+                "governance_ministry" to row.str("governance_ministry"),
+                "governance_action" to row.str("governance_action"),
+                "governance_source" to row.str("governance_source"),
+                "governance_reason" to row.str("governance_reason"),
+                "governance_ts" to row.double("governance_ts"),
                 "unread" to row.long("unread"),
                 "deleted_ts" to row.double("deleted_ts"),
                 "flag_push" to row.long("flag_push"),
+                "unsubscribe_kind" to row.str("unsubscribe_kind"),
+                "unsubscribe_target" to row.str("unsubscribe_target"),
+                "unsubscribed_ts" to row.double("unsubscribed_ts"),
             )
         }
         val audit = db.query(
@@ -228,7 +259,7 @@ class ApiWriteGoldenTest {
                 "allowed" to row.long("allowed"),
                 "reversible" to row.long("reversible"),
                 "undone" to row.long("undone"),
-                "undo_payload" to parseOptionalJson(row.str("undo_payload")),
+                "undo_payload" to normalizeUndoPayload(parseOptionalJson(row.str("undo_payload"))),
             )
         }
         val stored = LinkedHashMap<String, String>()
@@ -259,6 +290,21 @@ class ApiWriteGoldenTest {
     private fun parseOptionalJson(text: String?): JsonElement? {
         if (text.isNullOrEmpty()) return null
         return runCatching { Json.parseToJsonElement(text) }.getOrNull()
+    }
+
+    /** `undo_payload`（及 `items[*]`）里的 `bill_facets` 源自 SQLite JSON 文本列，解析成对象后再比结构。 */
+    private fun normalizeUndoPayload(payload: JsonElement?): JsonElement? {
+        if (payload !is JsonObject) return payload
+        val copy = LinkedHashMap<String, JsonElement>(payload)
+        val rawFacets = payload["bill_facets"] as? JsonPrimitive
+        if (rawFacets != null && rawFacets.isString) {
+            parseOptionalJson(rawFacets.content.ifEmpty { "{}" })?.let { copy["bill_facets"] = it }
+        }
+        val rawItems = payload["items"] as? JsonArray
+        if (rawItems != null) {
+            copy["items"] = JsonArray(rawItems.map { normalizeUndoPayload(it) ?: it })
+        }
+        return JsonObject(copy)
     }
 
     /**
@@ -361,7 +407,7 @@ class ApiWriteGoldenTest {
         val SETTINGS_KEYS = listOf(
             "ai_enabled", "ai_base_url", "ai_model", "ai_send_body", "ai_scope",
             "ai_backfill_days", "clean_otp_days", "clean_server", "clean_bill_minor_days",
-            "sync_read_state", "digest_hour", "notify_important", "notify_otp", "body_keep_days",
+            "sync_read_state", "imap_idle_enabled", "digest_hour", "notify_important", "notify_otp", "body_keep_days",
             "bill_amount_threshold", "bill_routine_count", "bill_auto_renew", "bill_refund",
             "notify_tg_chat", "notify_bark_url_enc", "notify_bark_url", "notify_tg_token_enc",
             "notify_tg_token", "notify_onepush_enc", "ai_key_enc", "admin_hash",
@@ -375,6 +421,21 @@ class ApiWriteGoldenTest {
             "notify_tg_token_enc", "notify_tg_token", "notify_onepush_enc",
             "google_oauth_client_secret_enc", "microsoft_oauth_client_secret_enc",
         )
+    }
+}
+
+/** 金标回放使用的网络桩；测试用例按 api_write.json 中的 mode 选择结果。 */
+private class GoldenUnsubscribeTransport : UnsubscribeTransport {
+    var mode: String = "ok"
+
+    override fun execute(url: String): UnsubscribeHttpResult {
+        val host = OneClickUnsubscribe.extractAsciiHost(url)
+        return when (mode) {
+            "blocked" -> throw UnsubscribeBlockedException(host, "解析到非公网或保留地址")
+            "timeout" -> throw UnsubscribeTimeoutException(host, "请求超时")
+            "upstream" -> throw UnsubscribeUpstreamException(host, "HTTP 503", statusCode = 503)
+            else -> UnsubscribeHttpResult(statusCode = 200, host = host)
+        }
     }
 }
 

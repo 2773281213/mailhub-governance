@@ -9,7 +9,7 @@ sealed class ApiError(message: String? = null, cause: Throwable? = null) : Excep
 
     class Forbidden(val detail: String?, val protected: Boolean) : ApiError(detail ?: "操作被拒绝")
 
-    class Conflict(val detail: String?) : ApiError(detail ?: "冲突")
+    class Conflict(val detail: String?, val code: String? = null) : ApiError(detail ?: "冲突")
 
     class TooManyRequests(val retryAfterSec: Int) : ApiError("请求过于频繁")
 

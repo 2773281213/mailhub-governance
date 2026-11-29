@@ -62,8 +62,12 @@ class RouteTest {
 
     @Test
     fun detailBackEntryNamesThePreviousSection() {
-        assertEquals("← 安全", backLabelFor(listOf(Route.Security, Route.Detail(11))))
+        assertEquals("← 总览", backLabelFor(listOf(Route.Overview, Route.Detail(3))))
         assertEquals("← 收件", backLabelFor(listOf(Route.Inbox, Route.Detail(7))))
+        assertEquals("← 验证码", backLabelFor(listOf(Route.Otp, Route.Detail(9))))
+        assertEquals("← 安全", backLabelFor(listOf(Route.Security, Route.Detail(11))))
+        assertEquals(0, tabIndexFor(listOf(Route.Overview, Route.Detail(3))))
+        assertEquals(2, tabIndexFor(listOf(Route.Otp, Route.Detail(9))))
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.mailhub.core.mail
 
 import com.mailhub.core.Clock
 import com.mailhub.core.SystemClock
+import com.mailhub.core.net.OneClickUnsubscribe
 import com.mailhub.core.text.cpSlice
 import com.mailhub.core.text.pyStrip
 import java.util.TimeZone
@@ -29,6 +30,10 @@ data class ParsedHeaders(
     val dateTs: Double,
     /** 是否有 List-Unsubscribe 头，1 / 0（对应 Python 的 `1 if msg.get(...) else 0`） */
     val unsubscribe: Int,
+    /** RFC 8058 退订方式：`one_click` / `https_link` / `mailto` / `""` */
+    val unsubscribeKind: String = "",
+    /** 校验并归一化后的退订目标 URI（不含 `#fragment`） */
+    val unsubscribeTarget: String = "",
     /** 第一条 Authentication-Results（收件服务器写的），截断到 2000 码点 */
     val authResults: String,
     /** [headerSignals] 的结果 */
@@ -100,6 +105,9 @@ fun parseHeaders(
         )
     }
 
+    val (rawUnsub, rawUnsubPost) = OneClickUnsubscribe.extractUnsubscribeRawHeaders(raw)
+    val (unsubKind, unsubTarget) = OneClickUnsubscribe.parseUnsubscribeHeaders(rawUnsub, rawUnsubPost)
+
     return ParsedHeaders(
         msgId = (messageId?.value ?: "").pyStrip(),
         subject = subject,
@@ -109,6 +117,8 @@ fun parseHeaders(
         replyTo = parseAddrHeader(headers.field("Reply-To")).second.lowercase(),
         dateTs = dateTs,
         unsubscribe = if (headers.get("List-Unsubscribe").isNullOrEmpty()) 0 else 1,
+        unsubscribeKind = unsubKind,
+        unsubscribeTarget = unsubTarget,
         // 只取最上面一条：它由收件服务器写入；更靠下的同名头可能是发件人伪造的
         authResults = (headers.getAll("Authentication-Results").firstOrNull() ?: "").cpSlice(0, 2000),
         headerSignals = headerSignals(headers),

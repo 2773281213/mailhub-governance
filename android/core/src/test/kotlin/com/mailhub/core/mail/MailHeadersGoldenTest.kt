@@ -110,6 +110,8 @@ class MailHeadersGoldenTest {
         check("reply_to", expected.str("reply_to"), actual.replyTo)
         check("date_ts", expected.double("date_ts"), actual.dateTs)
         check("unsubscribe", expected.getValue("unsubscribe").jsonPrimitive.int, actual.unsubscribe)
+        check("unsubscribe_kind", expected.str("unsubscribe_kind"), actual.unsubscribeKind)
+        check("unsubscribe_target", expected.str("unsubscribe_target"), actual.unsubscribeTarget)
         check("auth_results", expected.str("auth_results"), actual.authResults)
         check("header_signals", expected.boolMapOrNull("header_signals"), actual.headerSignals)
         return if (problems.isEmpty()) null else problems.joinToString("；")

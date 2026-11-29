@@ -22,6 +22,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.mailhub.client.data.accounts.AuthMethod
 import com.mailhub.client.data.accounts.MethodOAuthBrowser
@@ -130,6 +131,30 @@ private fun EmailSection(state: AddAccountUiState, onEvent: (AddAccountEvent) ->
         when {
             state.loadingProviders -> LoadingRule()
             target != null -> TableRow(label = "服务商", value = target.label)
+            state.providerChoice == AutoProviderChoice && state.providers.isNotEmpty() ->
+                TableRow(label = "服务商", value = "按邮箱域名自动识别")
+        }
+        if (!state.loadingProviders && state.providers.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(SwissSpace.Xs))
+            GridRow {
+                SwissTextButton(
+                    text = if (state.pickingProvider) "收起服务商 ↑" else "切换服务商 →",
+                    onClick = { onEvent(AddAccountEvent.ToggleProviderPicker) },
+                    enabled = !state.submitting,
+                    modifier = Modifier.cols(3, 6),
+                )
+            }
+            if (state.pickingProvider) {
+                Spacer(modifier = Modifier.height(SwissSpace.Xs))
+                state.providerOptions.forEach { option ->
+                    MethodOption(
+                        index = option.index,
+                        label = option.label,
+                        selected = option.key == state.providerChoice,
+                        onClick = { onEvent(AddAccountEvent.SelectProvider(option.key)) },
+                    )
+                }
+            }
         }
         if (target != null && target.isCustom) {
             Spacer(modifier = Modifier.height(SwissSpace.M))
@@ -372,6 +397,7 @@ private fun SecretBody(
             onValueChange = { onEvent(AddAccountEvent.SecretChanged(it)) },
             label = method.inputLabel.ifBlank { method.label },
             enabled = !state.submitting,
+            visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done,

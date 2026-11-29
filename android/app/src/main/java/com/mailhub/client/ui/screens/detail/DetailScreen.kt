@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mailhub.client.data.model.DecisionRecord
 import com.mailhub.client.data.model.MessageDetail
 import com.mailhub.client.ui.screens.common.PageMeta
 import com.mailhub.client.ui.screens.common.SensitiveClipboard
@@ -26,13 +27,16 @@ import com.mailhub.client.ui.screens.common.rememberSensitiveClipboard
 import com.mailhub.client.ui.screens.shell.AppTabs
 import com.mailhub.client.ui.swiss.ConfirmPanel
 import com.mailhub.client.ui.swiss.ErrorState
+import com.mailhub.client.ui.swiss.FilterOption
 import com.mailhub.client.ui.swiss.GridRow
+import com.mailhub.client.ui.swiss.HairlineRule
 import com.mailhub.client.ui.swiss.LoadingRule
 import com.mailhub.client.ui.swiss.LocalGridSpec
 import com.mailhub.client.ui.swiss.LocalGridWidth
 import com.mailhub.client.ui.swiss.LocalSwissColors
 import com.mailhub.client.ui.swiss.PageTitle
 import com.mailhub.client.ui.swiss.SText
+import com.mailhub.client.ui.swiss.SectionHeader
 import com.mailhub.client.ui.swiss.SwissButton
 import com.mailhub.client.ui.swiss.SwissButtonKind
 import com.mailhub.client.ui.swiss.SwissPalette
@@ -40,6 +44,8 @@ import com.mailhub.client.ui.swiss.SwissScaffold
 import com.mailhub.client.ui.swiss.SwissSnackbar
 import com.mailhub.client.ui.swiss.SwissSpace
 import com.mailhub.client.ui.swiss.SwissTabBar
+import com.mailhub.client.ui.swiss.SwissTextButton
+import com.mailhub.client.ui.swiss.SwissToggle
 import com.mailhub.client.ui.swiss.SwissType
 import com.mailhub.client.ui.swiss.TableRow
 import com.mailhub.client.ui.swiss.cols
@@ -134,6 +140,19 @@ fun DetailScreen(
                 danger = true,
             )
         }
+        if (state.confirmingUnsubscribe) {
+            val confirmedMessage = message
+            val host = confirmedMessage?.let { unsubscribeTargetHost(it.unsubscribeTarget) }
+            if (confirmedMessage != null && host != null) {
+                ConfirmPanel(
+                    title = "确认一键退订？",
+                    message = unsubscribeConfirmText(confirmedMessage, host),
+                    confirmText = "确认退订",
+                    onConfirm = { onEvent(DetailEvent.ConfirmUnsubscribe) },
+                    onCancel = { onEvent(DetailEvent.DismissUnsubscribe) },
+                )
+            }
+        }
         val pendingLink = state.pendingLink
         if (pendingLink != null) {
             ConfirmPanel(
@@ -184,6 +203,35 @@ private fun DetailBody(
         value = message.governanceMinistry.ifBlank { DetailEmptyValue },
     )
     TableRow(label = "判定依据", value = judgeReasonText(message))
+    HairlineRule(color = colors.foreground)
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+    GridRow {
+        SwissTextButton(
+            text = if (state.editingCategory) "收起改类 ↑" else "修改分类 →",
+            onClick = { onEvent(DetailEvent.ToggleCategoryEditor) },
+            enabled = !state.updatingCategory && !state.deleting,
+            modifier = Modifier.cols(1, 6),
+        )
+        SwissTextButton(
+            text = if (state.decisionsExpanded) "收起溯源 ↑" else "裁决溯源 →",
+            onClick = { onEvent(DetailEvent.ToggleDecisions) },
+            enabled = !state.deleting,
+            modifier = Modifier.cols(7, 6),
+        )
+    }
+    if (state.editingCategory) {
+        CategoryEditorSection(
+            state = state,
+            isRisky = message.isRisky || message.category == "可疑",
+            onEvent = onEvent,
+        )
+    }
+    if (state.decisionsExpanded) {
+        DecisionTraceSection(state = state, zoneId = meta.zoneId, onEvent = onEvent)
+    }
+    if (showsUnsubscribeSection(message)) {
+        UnsubscribeSection(state = state, message = message, zoneId = meta.zoneId, onEvent = onEvent)
+    }
     Spacer(modifier = Modifier.height(SwissSpace.S))
 
     if (showsOtpBlock(isRisky = message.isRisky, otpCode = message.otpCode)) {
@@ -249,6 +297,222 @@ private fun DetailBody(
         )
     }
     Spacer(modifier = Modifier.height(SwissSpace.Xl))
+}
+
+/** 只在邮件详情内显示 RFC 8058 状态与退订入口；风险邮件在调用处整体隐藏。 */
+@Composable
+private fun UnsubscribeSection(
+    state: DetailUiState,
+    message: MessageDetail,
+    zoneId: String,
+    onEvent: (DetailEvent) -> Unit,
+) {
+    val host = unsubscribeTargetHost(message.unsubscribeTarget)
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+    SectionHeader(index = "02", title = "邮件列表退订")
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+    when {
+        message.unsubscribedTs > 0.0 ->
+            TableRow(label = "退订状态", value = unsubscribeStatusText(message, zoneId))
+
+        message.unsubscribeKind == "one_click" && host != null -> {
+            TableRow(label = "退订目标", value = unsubscribeHostText(host))
+            Spacer(modifier = Modifier.height(SwissSpace.Xs))
+            GridRow {
+                SwissButton(
+                    // SwissButton 会自己追加「→」
+                    text = if (state.unsubscribing) "提交中…" else "一键退订",
+                    onClick = { onEvent(DetailEvent.RequestUnsubscribe) },
+                    kind = SwissButtonKind.Primary,
+                    enabled = !state.unsubscribing,
+                    modifier = Modifier.cols(1, 7),
+                )
+            }
+            ExternalUnsubscribeButton(target = message.unsubscribeTarget, onEvent = onEvent)
+            UnsubscribeCaption(
+                "确认后直连退订服务器发送 RFC 8058 请求，不经过系统代理；" +
+                    "若当前网络必须经代理才能上网，请改用外部浏览器打开。",
+            )
+        }
+
+        message.unsubscribeKind == "https_link" && host != null -> {
+            TableRow(label = "网页退订", value = unsubscribeHostText(host))
+            ExternalUnsubscribeButton(target = message.unsubscribeTarget, onEvent = onEvent)
+            UnsubscribeCaption("该邮件仅提供网页退订链接，不支持自动一键退订。链接可能包含识别令牌，请先核对上面的主机。")
+        }
+
+        message.unsubscribeKind == "mailto" ->
+            TableRow(label = "退订", value = "该邮件仅提供发信退订（mailto），MailHub 不会代发邮件，请在原邮箱客户端处理。")
+
+        message.unsubscribe == 1 ->
+            TableRow(label = "退订", value = "该邮件含退订头，但没有可用的安全退订地址；请在正文底部或原邮箱客户端操作。")
+    }
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+}
+
+/** 交给外部浏览器处理退订链接：走既有的 TapLink → 链接确认面板 → 外部打开流程。 */
+@Composable
+private fun ExternalUnsubscribeButton(target: String, onEvent: (DetailEvent) -> Unit) {
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+    GridRow {
+        SwissButton(
+            text = "在外部浏览器打开",
+            onClick = { onEvent(DetailEvent.TapLink(target)) },
+            kind = SwissButtonKind.Outline,
+            modifier = Modifier.cols(1, 8),
+        )
+    }
+}
+
+@Composable
+private fun UnsubscribeCaption(text: String) {
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+    GridRow {
+        SText(
+            text = text,
+            style = SwissType.caption(),
+            modifier = Modifier.cols(1, 11),
+            color = LocalSwissColors.current.foreground,
+        )
+    }
+}
+
+/** 每行 3 个基础分类筛选项，每项占 4 栏，铺满 12 栏。 */
+private const val CategoryOptionsPerRow = 3
+
+/** 内联单封分类纠偏面板：8 个基础分类 + 风险清除开关（仅风险邮件改到非可疑时显示）+ 保存/取消。 */
+@Composable
+private fun CategoryEditorSection(
+    state: DetailUiState,
+    isRisky: Boolean,
+    onEvent: (DetailEvent) -> Unit,
+) {
+    val colors = LocalSwissColors.current
+    HairlineRule(color = colors.foreground)
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+    GridRow {
+        SText(
+            text = "修正分类",
+            style = SwissType.caption(),
+            modifier = Modifier.cols(1, 12),
+            color = colors.foreground,
+            maxLines = 1,
+        )
+    }
+    state.editableCategories.chunked(CategoryOptionsPerRow).forEach { row ->
+        GridRow {
+            row.forEachIndexed { column, category ->
+                FilterOption(
+                    text = category,
+                    selected = category == state.selectedCategory,
+                    onClick = { onEvent(DetailEvent.SelectCategory(category)) },
+                    modifier = Modifier.cols(1 + column * 4, 4),
+                )
+            }
+        }
+    }
+    if (isRisky && state.selectedCategory != "可疑") {
+        Spacer(modifier = Modifier.height(SwissSpace.Xs))
+        GridRow {
+            SwissToggle(
+                checked = state.clearRisk,
+                onCheckedChange = { onEvent(DetailEvent.SetClearRisk(it)) },
+                label = "同时清除风险标记",
+                modifier = Modifier.cols(1, 12),
+            )
+        }
+    }
+    Spacer(modifier = Modifier.height(SwissSpace.S))
+    GridRow {
+        SwissButton(
+            text = if (state.updatingCategory) "保存中" else "保存分类",
+            onClick = { onEvent(DetailEvent.SubmitCategory) },
+            kind = SwissButtonKind.Primary,
+            enabled = !state.updatingCategory && state.selectedCategory.isNotBlank(),
+            modifier = Modifier.cols(1, 6),
+        )
+        SwissButton(
+            text = "取消",
+            onClick = { onEvent(DetailEvent.CancelCategoryEditor) },
+            kind = SwissButtonKind.Outline,
+            enabled = !state.updatingCategory,
+            modifier = Modifier.cols(7, 6),
+        )
+    }
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+}
+
+/** 内联三省六部裁决溯源面板：按需加载，只展示布尔/枚举证据与流转轨迹，不含邮件原文。 */
+@Composable
+private fun DecisionTraceSection(
+    state: DetailUiState,
+    zoneId: String,
+    onEvent: (DetailEvent) -> Unit,
+) {
+    val colors = LocalSwissColors.current
+    SectionHeader(index = "01", title = "裁决溯源")
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+    when {
+        state.decisionsLoading -> LoadingRule()
+
+        state.decisionsError != null -> {
+            GridRow {
+                SText(
+                    text = state.decisionsError,
+                    style = SwissType.body(),
+                    modifier = Modifier.cols(1, 12),
+                    color = colors.foreground,
+                )
+            }
+            if (state.decisionsError != UnsupportedServerFeatureText) {
+                Spacer(modifier = Modifier.height(SwissSpace.Xs))
+                GridRow {
+                    SwissTextButton(
+                        text = "重试 →",
+                        onClick = { onEvent(DetailEvent.ReloadDecisions) },
+                        modifier = Modifier.cols(1, 4),
+                    )
+                }
+            }
+        }
+
+        state.decisions.isEmpty() -> {
+            GridRow {
+                SText(
+                    text = "暂无自动治理轨迹（入库规则直判或尚未执行自动分拣）。",
+                    style = SwissType.caption(),
+                    modifier = Modifier.cols(1, 12),
+                    color = colors.foreground,
+                )
+            }
+        }
+
+        else -> {
+            state.decisions.forEachIndexed { index, record ->
+                DecisionRecordBlock(
+                    order = state.decisions.size - index,
+                    record = record,
+                    zoneId = zoneId,
+                )
+            }
+        }
+    }
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+}
+
+@Composable
+private fun DecisionRecordBlock(
+    order: Int,
+    record: DecisionRecord,
+    zoneId: String,
+) {
+    TableRow(label = "裁决 #$order", value = decisionSummaryLine(record, zoneId))
+    TableRow(label = "分类流转", value = decisionTransitionText(record))
+    TableRow(label = "裁决理由", value = record.reason.ifBlank { DetailEmptyValue })
+    val signals = decisionEvidenceSummary(record.evidence)
+    if (signals.isNotEmpty()) {
+        TableRow(label = "六部信号", value = signals)
+    }
 }
 
 /** 风险邮件没有给出原因时的兜底说明。 */
@@ -387,6 +651,7 @@ fun DetailScreenHost(
     onMarkedUnread: (Long) -> Unit,
     onDeleted: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onCategoryUpdated: (CategorySyncUpdate) -> Unit = {},
     selectedTab: Int = 1,
     onSelectTab: (Int) -> Unit = {},
     onBack: () -> Unit = {},
@@ -398,13 +663,27 @@ fun DetailScreenHost(
         viewModel.onEnter(messageId)
     }
     LaunchedEffect(state.markedRead) {
-        if (state.markedRead) onMarkedRead(messageId)
+        if (state.markedRead) {
+            onMarkedRead(messageId)
+            viewModel.clearMarkedRead()
+        }
     }
     LaunchedEffect(state.markedUnread) {
-        if (state.markedUnread) onMarkedUnread(messageId)
+        if (state.markedUnread) {
+            onMarkedUnread(messageId)
+            viewModel.clearMarkedUnread()
+        }
     }
     LaunchedEffect(state.deleted) {
-        if (state.deleted) onDeleted(messageId)
+        if (state.deleted) {
+            viewModel.clearDeleted()
+            onDeleted(messageId)
+        }
+    }
+    LaunchedEffect(state.categoryUpdated) {
+        val updated = state.categoryUpdated ?: return@LaunchedEffect
+        onCategoryUpdated(updated)
+        viewModel.clearCategoryUpdated()
     }
     LaunchedEffect(state.linkToOpen) {
         val url = state.linkToOpen ?: return@LaunchedEffect

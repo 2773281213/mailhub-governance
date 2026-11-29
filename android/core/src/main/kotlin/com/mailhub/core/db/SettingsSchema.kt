@@ -24,7 +24,7 @@ data class Setting(
 /**
  * 普通设置项的单一真源，对应 Python `settings_schema.py`。
  *
- * 定义 9 个无需加解密或复杂校验的普通设置的默认值、取值范围与编解码规则。
+ * 定义 10 个无需加解密或复杂校验的普通设置的默认值、取值范围与编解码规则。
  */
 object SettingsSchema {
 
@@ -37,6 +37,7 @@ object SettingsSchema {
             Setting("clean_server", "bool", "0"),
             Setting("clean_bill_minor_days", "int", "0", lo = 0L),
             Setting("sync_read_state", "bool", "0"),
+            Setting("imap_idle_enabled", "bool", "0"),
             Setting("digest_hour", "int", "8", lo = 0L, hi = 23L),
             Setting("notify_tg_chat", "str", ""),
             Setting("notify_important", "bool", "1"),
@@ -56,6 +57,7 @@ object SettingsSchema {
         "notify_otp",
         "body_keep_days",
         "clean_bill_minor_days",
+        "imap_idle_enabled",
     )
 
     // 写入侧的键列表必须与 SETTINGS 表完全一致：漏一个键就会静默不保存（对应 Python 模块末尾的两条 assert）

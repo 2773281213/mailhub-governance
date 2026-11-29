@@ -32,6 +32,13 @@
      "lo": null
     },
     {
+     "default": "0",
+     "hi": null,
+     "key": "imap_idle_enabled",
+     "kind": "bool",
+     "lo": null
+    },
+    {
      "default": "8",
      "hi": 23,
      "key": "digest_hour",
@@ -81,7 +88,8 @@
     "notify_important",
     "notify_otp",
     "body_keep_days",
-    "clean_bill_minor_days"
+    "clean_bill_minor_days",
+    "imap_idle_enabled"
    ],
    "fn": "plain_keys",
    "id": "plain_keys"
@@ -229,6 +237,24 @@
    "expected": "0",
    "fn": "encode",
    "id": "encode:sync_read_state:1"
+  },
+  {
+   "args": {
+    "key": "imap_idle_enabled",
+    "value": true
+   },
+   "expected": "1",
+   "fn": "encode",
+   "id": "encode:imap_idle_enabled:0"
+  },
+  {
+   "args": {
+    "key": "imap_idle_enabled",
+    "value": false
+   },
+   "expected": "0",
+   "fn": "encode",
+   "id": "encode:imap_idle_enabled:1"
   },
   {
    "args": {
@@ -607,6 +633,60 @@
    "expected": false,
    "fn": "get_bool",
    "id": "get_bool:sync_read_state:99"
+  },
+  {
+   "args": {
+    "key": "imap_idle_enabled",
+    "stored": null
+   },
+   "expected": false,
+   "fn": "get_bool",
+   "id": "get_bool:imap_idle_enabled:missing"
+  },
+  {
+   "args": {
+    "key": "imap_idle_enabled",
+    "stored": ""
+   },
+   "expected": false,
+   "fn": "get_bool",
+   "id": "get_bool:imap_idle_enabled:empty"
+  },
+  {
+   "args": {
+    "key": "imap_idle_enabled",
+    "stored": "1"
+   },
+   "expected": true,
+   "fn": "get_bool",
+   "id": "get_bool:imap_idle_enabled:1"
+  },
+  {
+   "args": {
+    "key": "imap_idle_enabled",
+    "stored": "0"
+   },
+   "expected": false,
+   "fn": "get_bool",
+   "id": "get_bool:imap_idle_enabled:0"
+  },
+  {
+   "args": {
+    "key": "imap_idle_enabled",
+    "stored": "7"
+   },
+   "expected": false,
+   "fn": "get_bool",
+   "id": "get_bool:imap_idle_enabled:7"
+  },
+  {
+   "args": {
+    "key": "imap_idle_enabled",
+    "stored": "99"
+   },
+   "expected": false,
+   "fn": "get_bool",
+   "id": "get_bool:imap_idle_enabled:99"
   },
   {
    "args": {

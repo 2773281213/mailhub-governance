@@ -257,6 +257,51 @@ def classify(subject: str, body: str, sender_addr: str, has_unsubscribe: bool,
     return result["category"], result["otp"]
 
 
+def is_safe_pattern(pattern: str) -> bool:
+    """粗粒度拒绝可能触发灾难性回溯的正则（拒绝嵌套量词）。
+
+    自定义规则会被同步线程和规则模拟器用在不可信的邮件正文上。Python 的
+    ``re`` 没有匹配超时，像 ``(a+)+$`` 这样的模式遇到专门构造的长文本会让
+    线程几乎永久卡住。这里用标准库的解析树检查「量词套量词」这一最常见的
+    ReDoS 形态；合法的普通规则不受影响。
+
+    只做保守检查，不追求完备：调用方仍需限制匹配文本长度。
+    """
+    try:
+        import re._parser as _parser
+    except ImportError:  # pragma: no cover - Python 版本不支持私有解析器时放行
+        return True
+    try:
+        tree = _parser.parse(pattern or "", 0)
+    except Exception:
+        return False
+
+    def _walk(nodes, inside_repeat: bool) -> bool:
+        for op, av in nodes:
+            if op in (_parser.MAX_REPEAT, _parser.MIN_REPEAT):
+                if inside_repeat:
+                    return False
+                # 显式给出超大重复次数（如 a{100000}）同样可能拖垮匹配
+                upper = av[1]
+                if upper != _parser.MAXREPEAT and int(upper) > 1000:
+                    return False
+                if not _walk(av[2], True):
+                    return False
+            elif op == _parser.SUBPATTERN:
+                if not _walk(av[3], inside_repeat):
+                    return False
+            elif op == _parser.BRANCH:
+                for branch in av[1]:
+                    if not _walk(branch, inside_repeat):
+                        return False
+            elif op == _parser.ATOMIC_GROUP:
+                if not _walk(av, inside_repeat):
+                    return False
+        return True
+
+    return _walk(tree, False)
+
+
 def load_custom_rules(conn) -> list:
     rows = conn.execute(
         "SELECT field, pattern, category FROM rules WHERE enabled=1 ORDER BY priority ASC, id ASC"

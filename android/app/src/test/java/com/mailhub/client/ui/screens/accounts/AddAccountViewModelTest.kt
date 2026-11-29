@@ -450,4 +450,128 @@ class AddAccountViewModelTest {
         assertNull(viewModel.state.value.deviceCode)
         assertFalse(viewModel.state.value.waitingBrowser)
     }
+
+    @Test
+    fun manualQiye163SelectionPostsQiye163ProviderForEnterpriseDomain() = runTest(dispatcher) {
+        val providersWithQiye = LinkedHashMap(FixtureProviders).apply {
+            put(
+                "qiye163",
+                ProviderInfo(
+                    label = "网易企业邮箱",
+                    domains = listOf("qiye.163.com"),
+                    host = "imap.qiye.163.com",
+                    port = 993,
+                    methods = listOf(
+                        com.mailhub.client.data.accounts.AuthMethod(
+                            type = "app_password",
+                            label = "使用客户端授权密码",
+                            inputLabel = "客户端授权密码",
+                        ),
+                    ),
+                ),
+            )
+        }
+        val gateway = FakeAddAccountGateway(providers = providersWithQiye).apply {
+            addResult = Result.success(31)
+            listResult = Result.success(listOf(Account(id = 31, name = "企业邮箱")))
+        }
+        val viewModel = AddAccountViewModel(
+            gateway = gateway,
+            bus = OAuthReturnBus(),
+            openUrl = {},
+            copyText = {},
+        )
+        viewModel.onEnter()
+        advanceUntilIdle()
+
+        // 自定义企业域名默认识别为 custom，手动切换到 qiye163 预设
+        viewModel.onEvent(AddAccountEvent.EmailChanged("staff@corp.example"))
+        assertEquals("custom", viewModel.state.value.target?.providerKey)
+        viewModel.onEvent(AddAccountEvent.ToggleProviderPicker)
+        assertTrue(viewModel.state.value.pickingProvider)
+        viewModel.onEvent(AddAccountEvent.SelectProvider("qiye163"))
+        assertFalse(viewModel.state.value.pickingProvider)
+        assertEquals("qiye163", viewModel.state.value.target?.providerKey)
+        assertFalse(viewModel.state.value.target?.isCustom ?: true)
+
+        viewModel.onEvent(AddAccountEvent.ContinueEmail)
+        assertEquals(AddStep.Method, viewModel.state.value.step)
+        viewModel.onEvent(AddAccountEvent.SelectMethod(0))
+        viewModel.onEvent(AddAccountEvent.SecretChanged("qiye-auth-pass"))
+        viewModel.onEvent(AddAccountEvent.SubmitSecret)
+        advanceUntilIdle()
+
+        val body = gateway.accountBodies.single()
+        assertEquals("qiye163", body.provider)
+        assertEquals("staff@corp.example", body.email)
+        assertEquals("qiye-auth-pass", body.secret)
+        assertEquals("", body.imapHost)
+        assertEquals(993, body.imapPort)
+    }
+
+    @Test
+    fun manualCustomOverrideAllowsCustomHostOnKnownDomain() = runTest(dispatcher) {
+        val gateway = FakeAddAccountGateway()
+        val viewModel = AddAccountViewModel(
+            gateway = gateway,
+            bus = OAuthReturnBus(),
+            openUrl = {},
+            copyText = {},
+        )
+        viewModel.onEnter()
+        advanceUntilIdle()
+
+        viewModel.onEvent(AddAccountEvent.EmailChanged("corp@qq.com"))
+        assertEquals("qq", viewModel.state.value.target?.providerKey)
+
+        viewModel.onEvent(AddAccountEvent.SelectProvider("custom"))
+        assertEquals("custom", viewModel.state.value.target?.providerKey)
+        assertTrue(viewModel.state.value.target?.isCustom ?: false)
+
+        viewModel.onEvent(AddAccountEvent.HostChanged("imappro.corp.example"))
+        viewModel.onEvent(AddAccountEvent.PortChanged("993"))
+        viewModel.onEvent(AddAccountEvent.ContinueEmail)
+        viewModel.onEvent(AddAccountEvent.SelectMethod(0))
+        viewModel.onEvent(AddAccountEvent.SecretChanged("custom-pass"))
+        viewModel.onEvent(AddAccountEvent.SubmitSecret)
+        advanceUntilIdle()
+
+        val body = gateway.accountBodies.single()
+        assertEquals("custom", body.provider)
+        assertEquals("corp@qq.com", body.email)
+        assertEquals("imappro.corp.example", body.imapHost)
+        assertEquals(993, body.imapPort)
+    }
+
+    @Test
+    fun customPortValidationBlocksInvalidValuesInStepOneAndAllowsBlankDefault() = runTest(dispatcher) {
+        val gateway = FakeAddAccountGateway()
+        val viewModel = AddAccountViewModel(
+            gateway = gateway,
+            bus = OAuthReturnBus(),
+            openUrl = {},
+            copyText = {},
+        )
+        viewModel.onEnter()
+        advanceUntilIdle()
+        viewModel.onEvent(AddAccountEvent.EmailChanged("ops@studio.example"))
+        viewModel.onEvent(AddAccountEvent.HostChanged("imap.studio.example"))
+
+        for (badPort in listOf("abc", "0", "-5", "70000")) {
+            viewModel.onEvent(AddAccountEvent.PortChanged(badPort))
+            viewModel.onEvent(AddAccountEvent.ContinueEmail)
+            assertEquals("badPort=$badPort", AddStep.Email, viewModel.state.value.step)
+            assertEquals("请填写 1-65535 之间的端口", viewModel.state.value.error)
+        }
+
+        // 留空时默认回退到 993
+        viewModel.onEvent(AddAccountEvent.PortChanged("   "))
+        viewModel.onEvent(AddAccountEvent.ContinueEmail)
+        assertEquals(AddStep.Method, viewModel.state.value.step)
+        viewModel.onEvent(AddAccountEvent.SelectMethod(0))
+        viewModel.onEvent(AddAccountEvent.SecretChanged("pw"))
+        viewModel.onEvent(AddAccountEvent.SubmitSecret)
+        advanceUntilIdle()
+        assertEquals(993, gateway.accountBodies.single().imapPort)
+    }
 }

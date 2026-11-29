@@ -179,6 +179,85 @@ _ALL = (
                             "只填 Client ID 就能用设备码登录，不需要 Client Secret。"),
     ),
     Provider(
+        key="icloud", label="iCloud 邮箱",
+        domains=("icloud.com", "me.com", "mac.com"),
+        imap_host="imap.mail.me.com",
+        secret=SecretAuth(
+            APP_PASSWORD, "Apple App 专用密码", "https://account.apple.com/", "打开 Apple 账户管理",
+            ("先确保 Apple 账户已开启双重认证",
+             "登录 account.apple.com → 登录和安全 → App 专用密码，生成一个专用密码",
+             "回到这里，填写完整邮箱地址并将生成的 App 专用密码粘贴到下方"),
+            troubleshoot=(
+                "Apple 官方说明（HT202304）中 IMAP 用户名通常填 @ 前的名称，无法连接时改用完整邮箱地址；"
+                "本程序统一使用所填完整邮箱地址（email 字段）作为 IMAP 登录名。"
+                "若使用历史 @me.com / @mac.com 别名认证失败，请改填 Apple 账户主 @icloud.com 完整地址；"
+                "若确认 App 专用密码无误仍被拒绝，说明该账号仅接受不含 @ 的短用户名，当前版本暂不支持拆分登录名。"
+            ),
+        ),
+        note="iCloud 邮件的第三方 IMAP 只接受 Apple 生成的 App 专用密码，不能使用 Apple 账户主密码。",
+    ),
+    Provider(
+        key="aliyun", label="阿里云邮箱",
+        domains=("aliyun.com",),
+        imap_host="imap.aliyun.com",
+        secret=SecretAuth(
+            APP_PASSWORD, "阿里云邮箱三方客户端安全密码", "https://mail.aliyun.com/", "打开阿里云邮箱",
+            ("登录网页版阿里云邮箱 → 设置 → 账户与安全，确认已开启 IMAP/SMTP 服务",
+             "在「三方客户端安全密码」中生成新密码，回到这里用完整邮箱地址和安全密码登录"),
+            troubleshoot="开启了三方客户端安全密码的账号不能使用网页登录密码连接 IMAP。",
+        ),
+        note="推荐使用三方客户端安全密码登录 IMAP。",
+    ),
+    Provider(
+        key="alimail", label="阿里企业邮",
+        imap_host="imap.qiye.aliyun.com",
+        secret=SecretAuth(
+            APP_PASSWORD, "阿里企业邮三方客户端安全密码", "https://qiye.aliyun.com/", "打开阿里企业邮",
+            ("请确认企业管理员已允许开启 IMAP/SMTP 与第三方客户端登录",
+             "登录阿里企业邮网页版 → 设置 → 账户与安全 → 三方客户端安全密码，生成专用密码",
+             "回到这里，用完整邮箱地址和安全密码登录"),
+            troubleshoot="若提示账号或密码错误，请确认管理员已在企业后台开启该账号的 IMAP 服务，且填写的是三方客户端安全密码而非网页密码。",
+        ),
+        note="企业自有域名无法自动识别，请在服务商里手动选择「阿里企业邮」。",
+    ),
+    Provider(
+        key="fastmail", label="Fastmail",
+        domains=("fastmail.com", "fastmail.fm", "messagingengine.com"),
+        imap_host="imap.fastmail.com",
+        secret=SecretAuth(
+            APP_PASSWORD, "Fastmail 应用专用密码（App Password）",
+            "https://app.fastmail.com/settings/security/integrations", "创建 Fastmail 应用密码",
+            ("登录 Fastmail 网页版 → Settings → Privacy & Security → Integrations（或 Connected apps & API tokens）",
+             "点击 New app password，勾选 Mail（IMAP）权限并生成专用密码",
+             "把生成的应用专用密码粘贴到下方（普通登录密码无法用于 IMAP）"),
+            troubleshoot="Fastmail 强制第三方 IMAP 客户端使用独立的 App Password，填入主登录密码会直接认证失败。",
+        ),
+        note="Fastmail 的 IMAP 只接受 App Password；使用自有域名或其他 Fastmail 别名域时请手动选择「Fastmail」。",
+    ),
+    Provider(
+        key="zoho", label="Zoho 邮箱",
+        domains=("zohomail.com", "zoho.com"),
+        imap_host="imap.zoho.com",
+        secret=SecretAuth(
+            APP_PASSWORD, "Zoho 应用专用密码（未开两步验证可填邮箱密码）",
+            "https://accounts.zoho.com/", "打开 Zoho 账户安全",
+            ("先在 Zoho 网页邮箱「设置 → 邮件账户 → IMAP 访问」中勾选开启 IMAP",
+             "如账号已开启两步验证，前往 Zoho 账户「安全 → 应用专用密码」生成专用密码",
+             "回到这里，用完整邮箱地址和专用密码登录"),
+            prereq_links=(("开启 Zoho Mail IMAP 访问", "https://mail.zoho.com/"),),
+            troubleshoot=(
+                "登录被拒绝或提示 IMAP 未启用时：请先在 Zoho 网页邮箱确认已勾选「IMAP 访问」"
+                "（部分免费版计划需升级才支持 IMAP）；开启两步验证的账号必须使用应用专用密码，"
+                "区域账号请前往对应站点（如 accounts.zoho.com.cn / accounts.zoho.eu）生成。"
+            ),
+        ),
+        note=(
+            "此预设适用于国际站个人邮箱（imap.zoho.com）；企业自有域名（imappro.zoho.com）"
+            "或中国区/欧洲区等节点（如 imap.zoho.com.cn / imappro.zoho.com.cn / imap.zoho.eu）"
+            "请改选「自定义 IMAP」手动填写对应服务器地址。"
+        ),
+    ),
+    Provider(
         key="custom", label="自定义 IMAP", imap_host="",
         secret=SecretAuth(PASSWORD, "邮箱密码或服务商要求的应用专用密码"),
         note="填写支持 IMAP SSL 的服务器地址和端口。",

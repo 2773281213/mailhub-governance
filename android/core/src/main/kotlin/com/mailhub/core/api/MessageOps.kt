@@ -6,6 +6,8 @@ import com.mailhub.core.db.Row
 import com.mailhub.core.rules.Policy
 import com.mailhub.core.text.Py
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -252,15 +254,24 @@ internal object MessageOps {
      * [pushReadState] 为真时，撤销已读 / 未读会按恢复后的状态登记待推送（恢复成已读的登记 1，
      * 恢复成未读的登记 -1，与 `app.py` 的分组方式相同）。
      */
-    fun undo(
+    data class UndoResult(
+        val restored: Long,
+        val pushAccounts: List<Int>,
+        val ruleDeleted: Boolean? = null,
+        val ruleNote: String? = null,
+    )
+
+    fun undoWithDetails(
         db: Db,
         auditRow: Row,
         payload: JsonObject,
         pushReadState: Boolean,
-    ): Pair<Long, List<Int>> {
+    ): UndoResult {
         val auditId = auditRow.long("id") ?: error("审计记录缺少 id")
         var restored = 0L
         var pushAccounts: List<Int> = emptyList()
+        var ruleDeleted: Boolean? = null
+        var ruleNote: String? = null
         when (auditRow.str("action")) {
             "soft_delete" -> {
                 val ids = (payload["ids"] as? JsonArray)
@@ -294,17 +305,132 @@ internal object MessageOps {
                     ).changes
                 }
                 if (pairs.isNotEmpty() && pushReadState) {
-                    // 撤销把已读状态改了回来：按恢复后的状态登记待推送
-                    // （恢复成未读标 -1，恢复成已读标 1）
                     val toUnread = pairs.filter { it.second == 0L }.map { it.first }
                     val toRead = pairs.filter { it.second != 0L }.map { it.first }
                     pushAccounts = registerFlagPush(db, toUnread, 1) +
                         registerFlagPush(db, toRead, -1)
                 }
             }
+            "change_category" -> {
+                restored += restoreCategoryItem(db, payload)
+                val ruleMeta = undoCreatedRule(db, payload["created_rule"] as? JsonObject)
+                if (ruleMeta != null) {
+                    ruleDeleted = ruleMeta.first
+                    ruleNote = ruleMeta.second
+                }
+            }
+            "batch_category", "apply_rules" -> {
+                val items = (payload["items"] as? JsonArray)?.take(SQL_CHUNK) ?: emptyList()
+                for (element in items) {
+                    val item = element as? JsonObject ?: continue
+                    restored += restoreCategoryItem(db, item)
+                }
+            }
         }
         db.execute("UPDATE audit_log SET undone=1 WHERE id=?", auditId)
-        return restored to pushAccounts
+        return UndoResult(restored, pushAccounts, ruleDeleted, ruleNote)
+    }
+
+    fun undo(
+        db: Db,
+        auditRow: Row,
+        payload: JsonObject,
+        pushReadState: Boolean,
+    ): Pair<Long, List<Int>> {
+        val res = undoWithDetails(db, auditRow, payload, pushReadState)
+        return res.restored to res.pushAccounts
+    }
+
+    private fun undoCreatedRule(db: Db, createdRule: JsonObject?): Pair<Boolean, String>? {
+        val rid = createdRule?.let { jsonLongOrNull(it["id"]) } ?: return null
+        if (rid <= 0L) return null
+        val row = db.queryOne(
+            "SELECT id, name, field, pattern, category, priority, enabled FROM rules WHERE id=?",
+            rid,
+        ) ?: return false to "关联规则 #$rid 此前已被删除，未重复处理"
+        val unchanged = (row.str("name") ?: "") == (jsonStrOrNull(createdRule["name"]) ?: "") &&
+            (row.str("field") ?: "") == (jsonStrOrNull(createdRule["field"]) ?: "") &&
+            (row.str("pattern") ?: "") == (jsonStrOrNull(createdRule["pattern"]) ?: "") &&
+            (row.str("category") ?: "") == (jsonStrOrNull(createdRule["category"]) ?: "") &&
+            (row.long("priority") ?: 0L) == (jsonLongOrNull(createdRule["priority"]) ?: 0L) &&
+            (row.long("enabled") ?: 0L) == (jsonLongOrNull(createdRule["enabled"]) ?: 0L)
+        return if (unchanged) {
+            db.execute("DELETE FROM rules WHERE id=?", rid)
+            true to "已连带删除关联规则 #$rid"
+        } else {
+            false to "关联规则 #$rid 此后已被编辑，予以保留"
+        }
+    }
+
+    /**
+     * 按单封分类撤销载荷还原 `messages` 行，对应 `message_ops.undo` 的 `change_category` /
+     * `batch_category` / `apply_rules` 分支。旧审计载荷缺少新字段时传 `null`，由 SQL `COALESCE` 保留库中原值。
+     */
+    private fun restoreCategoryItem(db: Db, item: JsonObject): Long {
+        val mid = jsonLongOrNull(item["id"]) ?: return 0L
+        val prevCat = jsonStrOrNull(item["category"]) ?: return 0L
+        if (mid == 0L || prevCat.isEmpty()) return 0L
+        return db.execute(
+            """UPDATE messages
+               SET category=?, otp_code=COALESCE(?, otp_code), importance=?,
+                   confidence=COALESCE(?, confidence),
+                   needs_review=COALESCE(?, needs_review),
+                   governance_source=?, governance_reason=?,
+                   governance_version=COALESCE(?, governance_version),
+                   governance_ministry=COALESCE(?, governance_ministry),
+                   governance_action=COALESCE(?, governance_action),
+                   governance_ts=COALESCE(?, governance_ts),
+                   risk_level=COALESCE(?, risk_level),
+                   risk_reasons=COALESCE(?, risk_reasons),
+                   template_key=COALESCE(?, template_key),
+                   bill_tier=?, bill_facets=COALESCE(?, bill_facets),
+                   bill_tier_locked=?
+               WHERE id=?""",
+            prevCat,
+            payloadOptStr(item, "otp_code"),
+            jsonLongOrNull(item["importance"]) ?: 0L,
+            payloadOptDouble(item, "confidence"),
+            payloadOptLong(item, "needs_review"),
+            jsonStrOrNull(item["governance_source"]) ?: "",
+            jsonStrOrNull(item["governance_reason"]) ?: "",
+            payloadOptStr(item, "governance_version"),
+            payloadOptStr(item, "governance_ministry"),
+            payloadOptStr(item, "governance_action"),
+            payloadOptDouble(item, "governance_ts"),
+            payloadOptStr(item, "risk_level"),
+            payloadOptStr(item, "risk_reasons"),
+            payloadOptStr(item, "template_key"),
+            jsonStrOrNull(item["bill_tier"]) ?: "",
+            payloadOptStr(item, "bill_facets"),
+            jsonLongOrNull(item["bill_tier_locked"]) ?: 0L,
+            mid,
+        ).changes
+    }
+
+    private fun jsonStrOrNull(element: JsonElement?): String? =
+        (element as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
+
+    private fun jsonLongOrNull(element: JsonElement?): Long? {
+        val text = jsonStrOrNull(element) ?: return null
+        return Py.int(text)?.toLong() ?: text.toDoubleOrNull()?.toLong()
+    }
+
+    private fun jsonDoubleOrNull(element: JsonElement?): Double? =
+        jsonStrOrNull(element)?.let { Py.float(it) ?: it.toDoubleOrNull() }
+
+    private fun payloadOptStr(payload: JsonObject, key: String): String? {
+        if (key !in payload) return null
+        return jsonStrOrNull(payload[key])
+    }
+
+    private fun payloadOptLong(payload: JsonObject, key: String): Long? {
+        if (key !in payload) return null
+        return jsonLongOrNull(payload[key])
+    }
+
+    private fun payloadOptDouble(payload: JsonObject, key: String): Double? {
+        if (key !in payload) return null
+        return jsonDoubleOrNull(payload[key])
     }
 
     /** `id IN (...)` 里的占位符串。调用方保证 [size] > 0（空列表不执行 SQL）。 */

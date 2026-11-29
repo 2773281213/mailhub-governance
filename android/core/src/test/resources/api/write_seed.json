@@ -84,7 +84,10 @@
   "governance_action",
   "governance_source",
   "governance_reason",
-  "governance_ts"
+  "governance_ts",
+  "unsubscribe_kind",
+  "unsubscribe_target",
+  "unsubscribed_ts"
  ],
  "message_defaults": {
   "msg_id": "",
@@ -123,7 +126,10 @@
   "governance_action": "label_only",
   "governance_source": "rule",
   "governance_reason": "本地规则分类",
-  "governance_ts": 1792425600.0
+  "governance_ts": 1792425600.0,
+  "unsubscribe_kind": "",
+  "unsubscribe_target": "",
+  "unsubscribed_ts": 0.0
  },
  "accounts": [
   {
@@ -182,7 +188,10 @@
    "sender_addr": "billing@corp.example",
    "category": "通知",
    "unread": 1,
-   "hours": -5.0
+   "hours": -5.0,
+   "unsubscribe": 1,
+   "unsubscribe_kind": "one_click",
+   "unsubscribe_target": "https://list.work.example/unsub?token=write-success"
   },
   {
    "id": 2,
@@ -193,8 +202,15 @@
    "sender_name": "周刊",
    "sender_addr": "weekly@corp.example",
    "category": "订阅",
+   "confidence": 0.88,
+   "risk_level": "medium",
+   "risk_reasons": "发件域名可疑",
+   "template_key": "corp.example|订阅周刊第 # 期",
    "unread": 0,
-   "hours": -10.0
+   "hours": -10.0,
+   "unsubscribe": 1,
+   "unsubscribe_kind": "one_click",
+   "unsubscribe_target": "https://list.risky.example/unsub?token=write-risk"
   },
   {
    "id": 3,
@@ -233,6 +249,8 @@
    "sender_addr": "order@corp.example",
    "category": "账单",
    "bill_tier": "一般",
+   "bill_facets": "{\"acquired\":\"physical\",\"action\":false,\"amount\":28.5,\"channel\":\"real\",\"cny\":28.5,\"currency\":\"CNY\",\"direction\":\"out\",\"initiator\":\"self\"}",
+   "bill_tier_locked": 1,
    "importance": 0,
    "unread": 1,
    "hours": -26.0
@@ -249,7 +267,10 @@
    "otp_code": "246810",
    "unread": 1,
    "hours": -30.0,
-   "governance_version": ""
+   "governance_version": "",
+   "unsubscribe": 1,
+   "unsubscribe_kind": "one_click",
+   "unsubscribe_target": "https://list.private.example/unsub?token=write-ssrf-then-timeout"
   },
   {
    "id": 7,
@@ -262,7 +283,10 @@
    "category": "订阅",
    "unread": 0,
    "hours": -40.0,
-   "deleted_hours": -2.0
+   "deleted_hours": -2.0,
+   "unsubscribe": 1,
+   "unsubscribe_kind": "https_link",
+   "unsubscribe_target": "https://list.link.example/prefs?token=write-link"
   },
   {
    "id": 8,
@@ -286,7 +310,10 @@
    "sender_addr": "hi@example.com",
    "category": "通知",
    "unread": 1,
-   "hours": -8.0
+   "hours": -8.0,
+   "unsubscribe": 1,
+   "unsubscribe_kind": "one_click",
+   "unsubscribe_target": "https://list.upstream.example/unsub?token=write-upstream"
   }
  ],
  "settings": {
@@ -355,6 +382,19 @@
    "reversible": 1,
    "undone": 1,
    "undo_payload": "{\"unread\": {\"6\": 1}}"
+  },
+  {
+   "ts_offset_hours": -0.5,
+   "actor": "user",
+   "action": "change_category",
+   "tier": "A",
+   "target_count": 1,
+   "target_ids": "[2]",
+   "reason": "用户手动修正分类：「通知」→「订阅」",
+   "allowed": 1,
+   "reversible": 1,
+   "undone": 0,
+   "undo_payload": "{\"id\": 2, \"category\": \"通知\", \"importance\": 1, \"governance_source\": \"rule\", \"governance_reason\": \"旧版规则分类\", \"bill_tier\": \"\", \"bill_tier_locked\": 0}"
   }
  ],
  "digests": [],

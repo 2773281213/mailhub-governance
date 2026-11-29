@@ -21,7 +21,9 @@
     "sender_name": "Alice",
     "subject": "Quarterly report",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "plain_ascii"
@@ -47,7 +49,9 @@
     "sender_name": "通知",
     "subject": "你好，这是一封测试邮件",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "utf8_b64_subject"
@@ -73,7 +77,9 @@
     "sender_name": "账单中心",
     "subject": "本月账单",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "utf8_q_subject"
@@ -99,7 +105,9 @@
     "sender_name": "一丁通知",
     "subject": "账户安全提醒",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "gb2312_q_subject"
@@ -125,7 +133,9 @@
     "sender_name": "银行通知",
     "subject": "GB2312 sender",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "gb2312_sender_encoded"
@@ -151,7 +161,9 @@
     "sender_name": "",
     "subject": "�@",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "gb2312_gbk_only"
@@ -177,7 +189,9 @@
     "sender_name": "",
     "subject": "你好",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "two_encoded_words"
@@ -203,7 +217,9 @@
     "sender_name": "",
     "subject": "Re: 你好 (fwd) 2024",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "mixed_text_words"
@@ -229,7 +245,9 @@
     "sender_name": "",
     "subject": "你好世界 and more text",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "folded_subject"
@@ -255,7 +273,9 @@
     "sender_name": "财务部",
     "subject": "Folded from",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "folded_from"
@@ -281,7 +301,9 @@
     "sender_name": "Doe, John",
     "subject": "Quoted comma",
     "to_addr": "jane@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "quoted_name_comma"
@@ -307,7 +329,9 @@
     "sender_name": "John Smith",
     "subject": "Comment address",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "comment_address"
@@ -333,7 +357,9 @@
     "sender_name": "",
     "subject": "Group address",
     "to_addr": "team@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "group_address"
@@ -359,7 +385,9 @@
     "sender_name": "",
     "subject": "Multi recipients",
     "to_addr": "a@corp.example,alias+tag@corp.example,b@corp.example,c@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "multi_to"
@@ -385,7 +413,9 @@
     "sender_name": "",
     "subject": "Dedupe and sort",
     "to_addr": "amy@cord.example,amy@corp.example,bob@corp.example,zed@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "to_dedupe_sort"
@@ -411,7 +441,9 @@
     "sender_name": "",
     "subject": "Truncated recipients",
     "to_addr": "user00@corp.example,user01@corp.example,user02@corp.example,user03@corp.example,user04@corp.example,user05@corp.example,user06@corp.example,user07@corp.example,user08@corp.example,user09@corp.example,user10@corp.example,user11@corp.example,user12@corp.example,user13@corp.example,user14@corp.example,user15@corp.example,user16@corp.example,user17@corp.example,user18@corp.example,user19@corp.example,user20@corp.example,user21@corp.example,user22@corp.example,user23@corp.example,user24@corp.example,",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "to_truncate"
@@ -437,7 +469,9 @@
     "sender_name": "",
     "subject": "Reply-To header",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "reply_to"
@@ -463,7 +497,9 @@
     "sender_name": "",
     "subject": "Broken reply-to",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "reply_to_empty"
@@ -489,7 +525,9 @@
     "sender_name": "",
     "subject": "Unsubscribe present",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 1
+    "unsubscribe": 1,
+    "unsubscribe_kind": "mailto",
+    "unsubscribe_target": "mailto:unsub@shop.example"
    },
    "fn": "parse_headers",
    "id": "list_unsubscribe"
@@ -515,7 +553,9 @@
     "sender_name": "",
     "subject": "Bulk precedence",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "precedence_bulk"
@@ -541,7 +581,9 @@
     "sender_name": "",
     "subject": "List precedence",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "precedence_list"
@@ -567,7 +609,9 @@
     "sender_name": "",
     "subject": "Urgent precedence",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "precedence_other"
@@ -593,7 +637,9 @@
     "sender_name": "",
     "subject": "Auto submitted",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "auto_submitted"
@@ -619,7 +665,9 @@
     "sender_name": "",
     "subject": "Auto submitted no",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "auto_submitted_no"
@@ -645,7 +693,9 @@
     "sender_name": "",
     "subject": "Feedback id",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "feedback_id"
@@ -671,7 +721,9 @@
     "sender_name": "",
     "subject": "ESP return path",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "return_path_esp"
@@ -697,7 +749,9 @@
     "sender_name": "",
     "subject": "Two DKIM signatures",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "dkim_multi"
@@ -723,7 +777,9 @@
     "sender_name": "",
     "subject": "DKIM domain only",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "dkim_domain_only"
@@ -749,7 +805,9 @@
     "sender_name": "",
     "subject": "Two auth results",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "auth_results_multi"
@@ -775,7 +833,9 @@
     "sender_name": "",
     "subject": "Long auth results",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "auth_results_long"
@@ -801,7 +861,9 @@
     "sender_name": "",
     "subject": "Spaced message id",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "msgid_whitespace"
@@ -827,7 +889,9 @@
     "sender_name": "",
     "subject": "Two digit year",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "date_two_digit_year"
@@ -853,7 +917,9 @@
     "sender_name": "",
     "subject": "EST date",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "date_est"
@@ -879,7 +945,9 @@
     "sender_name": "",
     "subject": "RFC 850 date",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "date_rfc850"
@@ -905,7 +973,9 @@
     "sender_name": "",
     "subject": "Date without seconds",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "date_no_seconds"
@@ -931,7 +1001,9 @@
     "sender_name": "",
     "subject": "Unbalanced comment",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "malformed_from_paren"
@@ -957,7 +1029,9 @@
     "sender_name": "",
     "subject": "Broken domain literal",
     "to_addr": "",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "malformed_to_bracket"
@@ -983,7 +1057,9 @@
     "sender_name": "",
     "subject": "No From header",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "no_from_header"
@@ -1009,7 +1085,9 @@
     "sender_name": "",
     "subject": "caf� au lait �hola!",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "raw_8bit_subject"
@@ -1035,7 +1113,9 @@
     "sender_name": "",
     "subject": "=?utf-8?B?a?=",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "bad_base64"
@@ -1061,7 +1141,9 @@
     "sender_name": "",
     "subject": "=?x-unknown-charset?B?YWJj?=",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "unknown_charset"
@@ -1087,7 +1169,9 @@
     "sender_name": "JosÃ©",
     "subject": "café",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "latin1_b64"
@@ -1113,7 +1197,9 @@
     "sender_name": "José",
     "subject": "Latin-1 sender",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "latin1_sender_b64"
@@ -1139,7 +1225,9 @@
     "sender_name": "",
     "subject": "第一封",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "duplicate_subject"
@@ -1165,7 +1253,9 @@
     "sender_name": "",
     "subject": "小写头名",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "lowercase_headers"
@@ -1191,7 +1281,9 @@
     "sender_name": "",
     "subject": "€ 100 “quoted”",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "cp1252_subject"
@@ -1217,7 +1309,9 @@
     "sender_name": "",
     "subject": "繁體中文郵件",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "big5_subject"
@@ -1243,7 +1337,9 @@
     "sender_name": "",
     "subject": "日本語のメール",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "shift_jis_subject"
@@ -1269,7 +1365,9 @@
     "sender_name": "",
     "subject": "한국어 메일",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "euckr_subject"
@@ -1295,7 +1393,9 @@
     "sender_name": "",
     "subject": "こんにちは",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "iso2022jp_subject"
@@ -1321,7 +1421,9 @@
     "sender_name": "",
     "subject": "简体中文（GBK）",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "gbk_subject"
@@ -1347,7 +1449,9 @@
     "sender_name": "",
     "subject": "GB18030 编码的主题",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "gb18030_subject"
@@ -1373,7 +1477,9 @@
     "sender_name": "",
     "subject": "你好世界",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "lf_line_endings"
@@ -1399,7 +1505,9 @@
     "sender_name": "",
     "subject": "",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "empty_subject"
@@ -1425,7 +1533,9 @@
     "sender_name": "",
     "subject": "first\r\n\tsecond",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "unfolded_tab"
@@ -1451,7 +1561,9 @@
     "sender_name": "",
     "subject": "报表：📈",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "semicolon_subject"
@@ -1477,7 +1589,9 @@
     "sender_name": "",
     "subject": "Unix from line",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "unix_from_line"
@@ -1503,7 +1617,9 @@
     "sender_name": "",
     "subject": "Colon at start",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "colon_at_start"
@@ -1529,7 +1645,9 @@
     "sender_name": "",
     "subject": "你好",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "value_starts_with_newline"
@@ -1555,7 +1673,9 @@
     "sender_name": "",
     "subject": "Delivered-To only",
     "to_addr": "alias+tag@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "delivered_to_only"
@@ -1581,7 +1701,9 @@
     "sender_name": "",
     "subject": "Eight bit from",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "from_8bit"
@@ -1607,7 +1729,9 @@
     "sender_name": "",
     "subject": "Eight bit reply-to",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "reply_to_8bit"
@@ -1633,7 +1757,9 @@
     "sender_name": "",
     "subject": "Eight bit date",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "date_8bit"
@@ -1659,7 +1785,9 @@
     "sender_name": "",
     "subject": "Eight bit recipients",
     "to_addr": "a@corp.example,c@corp.example,d@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "recipients_8bit"
@@ -1685,7 +1813,9 @@
     "sender_name": "",
     "subject": "caf\\ufffd 你好",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "subject_8bit_encoded"
@@ -1711,7 +1841,9 @@
     "sender_name": "",
     "subject": "Eight bit signals",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 1
+    "unsubscribe": 1,
+    "unsubscribe_kind": "mailto",
+    "unsubscribe_target": "mailto:unsub@shop.example"
    },
    "fn": "parse_headers",
    "id": "signals_8bit"
@@ -1737,7 +1869,9 @@
     "sender_name": "",
     "subject": "x",
     "to_addr": "",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "bare_cr_subject_from"
@@ -1763,7 +1897,9 @@
     "sender_name": "",
     "subject": "",
     "to_addr": "",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "bare_cr_blank_line"
@@ -1789,7 +1925,9 @@
     "sender_name": "",
     "subject": "first\r second",
     "to_addr": "",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "bare_cr_folded_subject"
@@ -1815,7 +1953,9 @@
     "sender_name": "",
     "subject": "Folded auth results",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "auth_results_folded_leading"
@@ -1841,7 +1981,9 @@
     "sender_name": "",
     "subject": "Blank list id",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "list_id_blank"
@@ -1867,7 +2009,9 @@
     "sender_name": "",
     "subject": "Plus 19 offset",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "date_offset_1900"
@@ -1893,7 +2037,9 @@
     "sender_name": "",
     "subject": "Year 10000",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "date_year_10000"
@@ -1919,10 +2065,320 @@
     "sender_name": "",
     "subject": "Huge offset",
     "to_addr": "bob@corp.example",
-    "unsubscribe": 0
+    "unsubscribe": 0,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
    },
    "fn": "parse_headers",
    "id": "date_huge_offset"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_one_click_ascii.eml"
+   },
+   "expected": {
+    "auth_results": "",
+    "date_ts": 1730773800.0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "subject": "Weekly Digest",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1,
+    "unsubscribe_kind": "one_click",
+    "unsubscribe_target": "https://list.shop.example/unsub?token=abc"
+   },
+   "fn": "parse_headers",
+   "id": "unsub_one_click_ascii"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_one_click_punycode.eml"
+   },
+   "expected": {
+    "auth_results": "",
+    "date_ts": 1730773800.0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "subject": "Punycode Digest",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1,
+    "unsubscribe_kind": "one_click",
+    "unsubscribe_target": "https://xn--fiqs8s.shop.example/unsub?token=puny1"
+   },
+   "fn": "parse_headers",
+   "id": "unsub_one_click_punycode"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_non_ascii_idn_downgrade.eml"
+   },
+   "expected": {
+    "auth_results": "",
+    "date_ts": 1730773800.0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "subject": "Non-ASCII IDN Unsubscribe",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1,
+    "unsubscribe_kind": "https_link",
+    "unsubscribe_target": "https://退订.shop.example/unsub?token=utf8idn"
+   },
+   "fn": "parse_headers",
+   "id": "unsub_non_ascii_idn_downgrade"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_non_ascii_eszett_downgrade.eml"
+   },
+   "expected": {
+    "auth_results": "",
+    "date_ts": 1730773800.0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "subject": "Eszett IDN Unsubscribe",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1,
+    "unsubscribe_kind": "https_link",
+    "unsubscribe_target": "https://müller-straße.shop.example/unsub?t=de"
+   },
+   "fn": "parse_headers",
+   "id": "unsub_non_ascii_eszett_downgrade"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_https_link_no_post.eml"
+   },
+   "expected": {
+    "auth_results": "",
+    "date_ts": 1730773800.0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "subject": "Link Only Digest",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1,
+    "unsubscribe_kind": "https_link",
+    "unsubscribe_target": "https://list.shop.example/preferences?u=42"
+   },
+   "fn": "parse_headers",
+   "id": "unsub_https_link_no_post"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_mailto_only.eml"
+   },
+   "expected": {
+    "auth_results": "",
+    "date_ts": 1730773800.0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "subject": "Mailto Digest",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1,
+    "unsubscribe_kind": "mailto",
+    "unsubscribe_target": "mailto:unsubscribe@shop.example?subject=leave"
+   },
+   "fn": "parse_headers",
+   "id": "unsub_mailto_only"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_rejected_ip_and_http.eml"
+   },
+   "expected": {
+    "auth_results": "",
+    "date_ts": 1730773800.0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "subject": "Unsafe Unsubscribe Targets",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
+   },
+   "fn": "parse_headers",
+   "id": "unsub_rejected_ip_and_http"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_rejected_credentials.eml"
+   },
+   "expected": {
+    "auth_results": "",
+    "date_ts": 1730773800.0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "subject": "Credentials in unsubscribe URL",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1,
+    "unsubscribe_kind": "",
+    "unsubscribe_target": ""
+   },
+   "fn": "parse_headers",
+   "id": "unsub_rejected_credentials"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_one_click_mixed_case.eml"
+   },
+   "expected": {
+    "auth_results": "",
+    "date_ts": 1730773800.0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "subject": "Mixed Case One Click",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1,
+    "unsubscribe_kind": "one_click",
+    "unsubscribe_target": "https://list.shop.example/mixed?token=case"
+   },
+   "fn": "parse_headers",
+   "id": "unsub_one_click_mixed_case"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_folded_headers.eml"
+   },
+   "expected": {
+    "auth_results": "",
+    "date_ts": 1730773800.0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "subject": "Folded Unsubscribe Headers",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1,
+    "unsubscribe_kind": "one_click",
+    "unsubscribe_target": "https://list.shop.example/folded?token=folded"
+   },
+   "fn": "parse_headers",
+   "id": "unsub_folded_headers"
+  },
+  {
+   "args": {
+    "clock": 1700000000.0,
+    "file": "unsub_rejected_ip_notations.eml"
+   },
+   "expected": {
+    "auth_results": "",
+    "date_ts": 1730773800.0,
+    "header_signals": {
+     "auto_submitted": false,
+     "esp": false,
+     "feedback_id": false,
+     "list_id": false,
+     "precedence_bulk": false
+    },
+    "msg_id": "",
+    "reply_to": "",
+    "sender_addr": "digest@shop.example",
+    "sender_name": "Digest",
+    "subject": "IP literal notations",
+    "to_addr": "bob@corp.example",
+    "unsubscribe": 1,
+    "unsubscribe_kind": "mailto",
+    "unsubscribe_target": "mailto:leave@shop.example"
+   },
+   "fn": "parse_headers",
+   "id": "unsub_rejected_ip_notations"
   },
   {
    "args": {

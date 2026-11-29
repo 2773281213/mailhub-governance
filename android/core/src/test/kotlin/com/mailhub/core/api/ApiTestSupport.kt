@@ -9,6 +9,8 @@ import com.mailhub.core.golden.str
 import com.mailhub.core.golden.strList
 import com.mailhub.core.golden.toPlain
 import com.mailhub.core.governance.GovernanceService
+import com.mailhub.core.net.UnsubscribeThrottle
+import com.mailhub.core.net.UnsubscribeTransport
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -97,6 +99,53 @@ internal class ApiSeed(private val root: JsonObject) {
                 dayStart + row.double("hours") * 3600.0,
             )
         }
+        for (run in root["governance_runs"]?.jsonArray ?: emptyList()) {
+            val row = run.jsonObject
+            db.execute(
+                """INSERT INTO governance_runs(id, version, trigger, status, started_ts, finished_ts,
+                                               selected_count, processed_count, ai_count, fallback_count,
+                                               suspicious_count, error_count, ministry_counts,
+                                               category_counts, error)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                row.getValue("id").toPlain(),
+                row.str("version"),
+                row.str("trigger"),
+                row.str("status"),
+                now + row.double("started_offset_hours") * 3600.0,
+                now + row.double("finished_offset_hours") * 3600.0,
+                row.getValue("selected_count").toPlain(),
+                row.getValue("processed_count").toPlain(),
+                row.getValue("ai_count").toPlain(),
+                row.getValue("fallback_count").toPlain(),
+                row.getValue("suspicious_count").toPlain(),
+                row.getValue("error_count").toPlain(),
+                row.str("ministry_counts"),
+                row.str("category_counts"),
+                row.str("error"),
+            )
+        }
+        for (decision in root["governance_decisions"]?.jsonArray ?: emptyList()) {
+            val row = decision.jsonObject
+            db.execute(
+                """INSERT INTO governance_decisions(id, run_id, message_id, ts, version, ministry,
+                                                    category_before, category_after, confidence,
+                                                    source, fallback, reason, evidence)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                row.getValue("id").toPlain(),
+                row.getValue("run_id").toPlain(),
+                row.getValue("message_id").toPlain(),
+                now + row.double("ts_offset_hours") * 3600.0,
+                row.str("version"),
+                row.str("ministry"),
+                row.str("category_before"),
+                row.str("category_after"),
+                row.double("confidence"),
+                row.str("source"),
+                row.getValue("fallback").toPlain(),
+                row.str("reason"),
+                row.str("evidence"),
+            )
+        }
     }
 
     /** 把 `hours` / `created_hours` / `deleted_hours` 换成三个绝对时间戳。 */
@@ -159,6 +208,8 @@ internal fun apiFor(
     clock: Clock = FakeClock(seed.now),
     sync: SyncBackend = SyncBackend.NoOp,
     onReadStateChanged: (List<Int>) -> Unit = {},
+    unsubscribeTransport: UnsubscribeTransport = NoNetworkUnsubscribeTransport,
+    unsubscribeThrottle: UnsubscribeThrottle = UnsubscribeThrottle(clock),
 ): LocalApi = LocalApi(
     db = db,
     clock = clock,
@@ -169,10 +220,17 @@ internal fun apiFor(
     sync = sync,
     publicBaseUrl = seed.publicBaseUrl,
     onReadStateChanged = onReadStateChanged,
+    unsubscribeTransport = unsubscribeTransport,
+    unsubscribeThrottle = unsubscribeThrottle,
 )
 
 /** 建库 + 插种子的组合，供各用例复用。 */
 internal fun seedDatabase(db: Db, seed: ApiSeed = ApiSeed.load()) {
     db.initDb()
     seed.insertInto(db)
+}
+
+/** 测试默认的退订传输：一旦有用例忘了注入桩、真的要出站，就立刻失败，绝不访问网络。 */
+internal val NoNetworkUnsubscribeTransport: UnsubscribeTransport = UnsubscribeTransport {
+    throw AssertionError("测试不允许发起真实的一键退订网络请求；请注入 UnsubscribeTransport 桩")
 }

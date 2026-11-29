@@ -3,6 +3,8 @@ package com.mailhub.core.api
 import com.mailhub.core.db.Db
 import com.mailhub.core.db.FakeClock
 import com.mailhub.core.db.withTempDb
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -292,6 +294,94 @@ class MessageOpsTest {
                 count.toLong(),
                 db.queryOne("SELECT COUNT(*) c FROM messages WHERE deleted_ts=0")!!.long("c"),
             )
+        }
+    }
+
+    // ---------------- undo（分类纠偏与旧版载荷兼容） ----------------
+
+    @Test
+    fun undoRestoresFullAndLegacyCategoryPayloadsAndBatchCategory() {
+        withMessages(3) { db, _ ->
+            db.execute(
+                """UPDATE messages
+                   SET category='重要', importance=5, confidence=1.0, needs_review=0,
+                       governance_source='user', governance_reason='人工修正',
+                       governance_version='mailhub-three-six-v2', governance_ministry='吏部',
+                       governance_action='label_only', governance_ts=1700000100.0,
+                       risk_level='medium', risk_reasons='可疑链接',
+                       template_key='example.com|账单', bill_tier='', bill_facets='{"amount":99.0}',
+                       bill_tier_locked=0
+                   WHERE id=1""",
+            )
+            // 旧版审计载荷：没有 confidence / risk_* / template_key / bill_facets / governance_version 等字段
+            val legacyPayload = """{"id":1,"category":"账单","importance":3,
+                "governance_source":"rule","governance_reason":"旧规则",
+                "bill_tier":"一般","bill_tier_locked":1}"""
+            val legacyAuditId = db.audit(
+                "change_category",
+                actor = "user",
+                tier = "A",
+                targetIds = listOf(1L),
+                reason = "旧版改分类",
+                reversible = true,
+                undoPayload = Json.parseToJsonElement(legacyPayload).jsonObject,
+            )
+            val legacyAudit = db.queryOne("SELECT * FROM audit_log WHERE id=?", legacyAuditId)!!
+            val (restoredLegacy, pushLegacy) = MessageOps.undo(
+                db,
+                legacyAudit,
+                Json.parseToJsonElement(legacyPayload).jsonObject,
+                pushReadState = true,
+            )
+            assertEquals(1L, restoredLegacy)
+            assertTrue(pushLegacy.isEmpty())
+            val row1 = db.queryOne("SELECT * FROM messages WHERE id=1")!!
+            assertEquals("账单", row1.str("category"))
+            assertEquals(3L, row1.long("importance"))
+            assertEquals("一般", row1.str("bill_tier"))
+            assertEquals(1L, row1.long("bill_tier_locked"))
+            // COALESCE 保留已有字段
+            assertEquals(1.0, row1.double("confidence")!!, 1e-9)
+            assertEquals("medium", row1.str("risk_level"))
+            assertEquals("可疑链接", row1.str("risk_reasons"))
+            assertEquals("example.com|账单", row1.str("template_key"))
+            assertEquals("{\"amount\":99.0}", row1.str("bill_facets"))
+            assertEquals("吏部", row1.str("governance_ministry"))
+
+            // batch_category 分支还原多封邮件
+            val batchPayload = """{"items":[
+                {"id":2,"category":"订阅","importance":1,"confidence":0.75,"needs_review":1,
+                 "governance_source":"ai","governance_reason":"AI 初判",
+                 "governance_version":"mailhub-three-six-v2","governance_ministry":"礼部",
+                 "governance_action":"label_only","governance_ts":1700000050.0,
+                 "risk_level":"low","risk_reasons":"群发","template_key":"ex|周刊",
+                 "bill_tier":"","bill_facets":"{}","bill_tier_locked":0},
+                {"id":3,"category":"安全","importance":5,"governance_source":"rule",
+                 "governance_reason":"安全提示","bill_tier":"","bill_tier_locked":0}
+            ]}"""
+            val batchAuditId = db.audit(
+                "batch_category",
+                actor = "user",
+                tier = "A",
+                targetIds = listOf(2L, 3L),
+                reason = "批量改分类",
+                reversible = true,
+                undoPayload = Json.parseToJsonElement(batchPayload).jsonObject,
+            )
+            val batchAudit = db.queryOne("SELECT * FROM audit_log WHERE id=?", batchAuditId)!!
+            val (restoredBatch, _) = MessageOps.undo(
+                db,
+                batchAudit,
+                Json.parseToJsonElement(batchPayload).jsonObject,
+                pushReadState = false,
+            )
+            assertEquals(2L, restoredBatch)
+            val row2 = db.queryOne("SELECT * FROM messages WHERE id=2")!!
+            assertEquals("订阅", row2.str("category"))
+            assertEquals(0.75, row2.double("confidence")!!, 1e-9)
+            assertEquals(1L, row2.long("needs_review"))
+            assertEquals("low", row2.str("risk_level"))
+            assertEquals("安全", db.queryOne("SELECT category FROM messages WHERE id=3")!!.str("category"))
         }
     }
 

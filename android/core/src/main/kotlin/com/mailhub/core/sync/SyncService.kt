@@ -53,10 +53,10 @@ private val INSERT_MESSAGE_SQL = """
     INSERT OR IGNORE INTO messages
        (account_id, uid, msg_id, subject, sender_name, sender_addr, to_addr,
         date_ts, snippet, body_text, body_html, category, otp_code, unread,
-        has_attach, unsubscribe, created_ts, risk_level, risk_reasons,
-        needs_review, confidence, header_signals, template_key,
-        body_truncated)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        has_attach, unsubscribe, unsubscribe_kind, unsubscribe_target,
+        created_ts, risk_level, risk_reasons, needs_review, confidence,
+        header_signals, template_key, body_truncated)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 """.trimIndent()
 
 /** [SyncService.applyServerAction] 的结果：服务器确认成功的本地 id 与错误说明。 */
@@ -413,6 +413,8 @@ open class SyncService(
             message.unread,
             parsed.hasAttach,
             parsed.unsubscribe,
+            parsed.unsubscribeKind,
+            parsed.unsubscribeTarget,
             clock.now(),
             scan.risk,
             scan.reasons.joinToString(" · ").cpSlice(0, 500),

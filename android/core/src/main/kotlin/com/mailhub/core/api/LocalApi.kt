@@ -9,13 +9,18 @@ import com.mailhub.core.db.Row
 import com.mailhub.core.db.SettingsSchema
 import com.mailhub.core.governance.Governance
 import com.mailhub.core.governance.GovernanceService
+import com.mailhub.core.net.OneClickUnsubscribeTransport
+import com.mailhub.core.net.UnsubscribeThrottle
+import com.mailhub.core.net.UnsubscribeTransport
 import com.mailhub.core.providers.APP_PASSWORD
 import com.mailhub.core.providers.PROVIDERS_ALL
 import com.mailhub.core.providers.Provider
 import com.mailhub.core.rules.Rules
 import com.mailhub.core.text.Py
 import com.mailhub.core.text.pyStrip
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.math.BigInteger
 import java.net.URI
@@ -145,6 +150,8 @@ class LocalApi(
     internal val sync: SyncBackend,
     internal val publicBaseUrl: String = LOCAL_BASE_URL,
     private val onReadStateChanged: (List<Int>) -> Unit,
+    internal val unsubscribeTransport: UnsubscribeTransport = OneClickUnsubscribeTransport(),
+    internal val unsubscribeThrottle: UnsubscribeThrottle = UnsubscribeThrottle(clock),
 ) {
 
     private val log: Logger = Logger.getLogger("com.mailhub.core.api.LocalApi")
@@ -217,6 +224,7 @@ class LocalApi(
         get("/api/status", ::syncStatusRoute),
         get("/api/messages", ::messagesRoute),
         getCall("/api/messages/{msg_id}", ::messageDetailCall),
+        getCall("/api/messages/{msg_id}/decisions", ::messageDecisionsCall),
         get("/api/changes", ::changesRoute),
         get("/api/otp", ::otpRoute),
         get("/api/review", ::reviewRoute),
@@ -233,6 +241,9 @@ class LocalApi(
         post("/api/accounts/{acc_id}/test", ::testAccountRoute),
         post("/api/sync-all", ::syncAllRoute),
         post("/api/messages/batch", ::batchMessagesRoute),
+        post("/api/messages/batch-category", ::batchCategoryRoute),
+        post("/api/messages/{msg_id}/category", ::updateMessageCategoryRoute),
+        post("/api/messages/{msg_id}/unsubscribe", ::unsubscribeMessageRoute),
         post("/api/trash/restore", ::restoreTrashRoute),
         post("/api/audit/{audit_id}/undo", ::undoActionRoute),
         post("/api/governance/run", ::governanceRunRoute),
@@ -293,6 +304,13 @@ class LocalApi(
     /** `/api/messages/{msg_id}`：把路径参数转成整数后交给原来的处理函数。 */
     private fun messageDetailCall(call: Call): JsonElement =
         messageDetailRoute(call.query, parsePathId("msg_id", call.pathText("msg_id")))
+
+    /** `/api/messages/{msg_id}/decisions`：返回单封邮件的三省六部裁决溯源。 */
+    private fun messageDecisionsCall(call: Call): JsonElement {
+        val msgId = parsePathId("msg_id", call.pathText("msg_id"))
+        val rawLimit = call.query.long("limit", 20L)
+        return messageDecisionsRoute(msgId, rawLimit)
+    }
 
     /** 拆出路径与查询参数；`path` 里带 `?` 时一并解析（拦截器正常情况下不会这样传）。 */
     private fun splitTarget(request: LocalRequest): Pair<String, Params> {
@@ -485,6 +503,9 @@ class LocalApi(
             billTier = query.str("bill_tier"),
             // 没有关键词时不碰 FTS 可用性探测（与 Python 的 `if q:` 一致）
             ftsAvailable = text.isNotEmpty() && db.ftsSearchAvailable(),
+            hasAttach = query.long("has_attach", -1L),
+            risk = query.str("risk"),
+            attention = query.long("attention", 0L),
         )
         val page = query.long("page", 1L)
         val size = query.long("page_size", 40L)
@@ -578,6 +599,45 @@ class LocalApi(
         }
         // 返回改动之前的快照：Python 也是先 `d = dict(row)` 再写库
         return jsonOf(row.toMap())
+    }
+
+    /** 对应 `message_decisions`：返回单封邮件当前治理状态与自动裁决历史（不含正文）。 */
+    private fun messageDecisionsRoute(msgId: Long, rawLimit: Long): JsonElement {
+        val row = db.queryOne(
+            """SELECT id, category, bill_tier, confidence, importance, risk_level, risk_reasons,
+                      governance_version, governance_ministry, governance_action,
+                      governance_source, governance_reason, governance_ts
+               FROM messages WHERE id=?""",
+            msgId,
+        ) ?: throw ApiException(404, "邮件不存在")
+        val cap = (if (rawLimit == 0L) 20L else rawLimit).coerceIn(1L, 50L)
+        val decisions = db.query(
+            """SELECT id, run_id, ts, version, ministry, category_before, category_after,
+                      confidence, source, fallback, reason, evidence
+               FROM governance_decisions WHERE message_id=? ORDER BY ts DESC, id DESC LIMIT ?""",
+            msgId,
+            cap,
+        ).map { r ->
+            val item = LinkedHashMap<String, Any?>(r.toMap())
+            val rawEvidence = r.str("evidence") ?: ""
+            val parsed = if (rawEvidence.isEmpty()) {
+                null
+            } else {
+                runCatching { Json.parseToJsonElement(rawEvidence) }.getOrNull()
+            }
+            item["evidence"] = parsed as? JsonObject ?: JsonObject(emptyMap())
+            item
+        }
+        val current = LinkedHashMap<String, Any?>(row.toMap())
+        current["display_category"] =
+            displayCategory(row.strOrEmpty("category"), row.strOrEmpty("bill_tier"))
+        return jsonOf(
+            linkedMapOf<String, Any?>(
+                "message_id" to msgId,
+                "current" to current,
+                "decisions" to decisions,
+            ),
+        )
     }
 
     // ---------------- 增量变更 ----------------
@@ -777,6 +837,7 @@ class LocalApi(
                 "clean_otp_days" to SettingsSchema.getInt(db, "clean_otp_days"),
                 "clean_server" to SettingsSchema.getBool(db, "clean_server"),
                 "sync_read_state" to readStateSyncEnabled(),
+                "imap_idle_enabled" to SettingsSchema.getBool(db, "imap_idle_enabled"),
                 "clean_bill_minor_days" to SettingsSchema.getInt(db, "clean_bill_minor_days"),
                 "bill_amount_threshold" to floatSetting(
                     "bill_amount_threshold",
@@ -914,7 +975,7 @@ class LocalApi(
     // ---------------- 内部实现 ----------------
 
     /** 对应 `_display_category`：账单按等级拆成「重要账单」「一般账单」，未定级按重要展示。 */
-    private fun displayCategory(category: String, billTier: String): String {
+    internal fun displayCategory(category: String, billTier: String): String {
         val name = governance.displayCategory(category, billTier)
         return if (name == "账单") IMPORTANT_TIER_BILL else name
     }

@@ -1,6 +1,8 @@
 package com.mailhub.client.ui.screens.inbox
 
 import com.mailhub.client.data.model.Account
+import com.mailhub.client.data.model.BatchCategoryRequest
+import com.mailhub.client.data.model.BatchCategoryResult
 import com.mailhub.client.data.model.BatchRequest
 import com.mailhub.client.data.model.BatchResult
 import com.mailhub.client.data.model.MessagePage
@@ -24,6 +26,10 @@ interface InboxGateway {
 
     /** 批量操作（已读 / 未读 / 删除）。删除只走本地软删除，不传 server。 */
     suspend fun batch(request: BatchRequest): Result<BatchResult>
+
+    /** 批量修改分类（自动跳过中高风险与可疑邮件）。 */
+    suspend fun batchCategory(request: BatchCategoryRequest): Result<BatchCategoryResult> =
+        Result.success(BatchCategoryResult(ok = true, count = request.ids.size, category = request.category))
 }
 
 /** 真实实现：把筛选条件翻译成 /api/messages 的查询参数。 */
@@ -48,4 +54,7 @@ fun inboxGatewayOf(repository: MailRepository): InboxGateway = object : InboxGat
 
     override suspend fun batch(request: BatchRequest): Result<BatchResult> =
         repository.batch(request)
+
+    override suspend fun batchCategory(request: BatchCategoryRequest): Result<BatchCategoryResult> =
+        repository.batchCategory(request)
 }

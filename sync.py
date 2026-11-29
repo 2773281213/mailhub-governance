@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import ai
 import billing
+import connectors
 import governance
 import mail_client
 import message_ops
@@ -41,6 +42,32 @@ _status_lock = threading.Lock()
 _sync_locks: dict = {}          # 防止同一账户并发同步
 _force_queue: set = set()       # 手动触发的账户 id
 _force_lock = threading.Lock()
+# account_id -> {"failures": int, "next_ts": float}，仅影响自动轮询，手动触发立即清空
+_FAIL_BACKOFF: dict[int, dict] = {}
+FAIL_BACKOFF_BASE = 120         # 第 2 次起连续失败退避基数（秒）
+FAIL_BACKOFF_MAX = 3600         # 最长退避 1 小时
+
+
+def _record_sync_success(acc_id: int):
+    with _status_lock:
+        _FAIL_BACKOFF.pop(int(acc_id), None)
+
+
+def _record_sync_failure(acc_id: int, now: float | None = None):
+    now = time.time() if now is None else now
+    acc_id = int(acc_id)
+    with _status_lock:
+        prev = _FAIL_BACKOFF.get(acc_id)
+        failures = (prev["failures"] if prev else 0) + 1
+        delay = 0 if failures < 2 else min(FAIL_BACKOFF_MAX, FAIL_BACKOFF_BASE * (2 ** (failures - 2)))
+        _FAIL_BACKOFF[acc_id] = {"failures": failures, "next_ts": now + delay}
+
+
+def _in_backoff(acc_id: int, now: float | None = None) -> bool:
+    now = time.time() if now is None else now
+    with _status_lock:
+        info = _FAIL_BACKOFF.get(int(acc_id))
+        return bool(info and info["next_ts"] > now)
 
 
 def _set_status(acc_id: int, state: str, msg: str = "", new: int = 0):
@@ -50,14 +77,23 @@ def _set_status(acc_id: int, state: str, msg: str = "", new: int = 0):
 
 def get_status() -> dict:
     with _status_lock:
-        return {str(k): dict(v) for k, v in STATUS.items()}
+        out = {}
+        for k, v in STATUS.items():
+            entry = dict(v)
+            bf = _FAIL_BACKOFF.get(int(k))
+            if bf and bf["failures"] >= 2:
+                entry["failures"] = bf["failures"]
+                entry["next_retry_ts"] = bf["next_ts"]
+            out[str(k)] = entry
+        return out
 
 
 def forget_account(acc_id: int):
-    """账户删除后清掉它的同步状态、并发锁和待处理的手动同步请求。"""
+    """账户删除后清掉它的同步状态、退避记录、并发锁和待处理的手动同步请求。"""
     acc_id = int(acc_id)
     with _status_lock:
         STATUS.pop(acc_id, None)
+        _FAIL_BACKOFF.pop(acc_id, None)
     _sync_locks.pop(acc_id, None)
     with _force_lock:
         _force_queue.discard(acc_id)
@@ -142,7 +178,7 @@ def apply_server_action(message_ids: list[int], action: str) -> tuple[list[int],
             if not acc_row:
                 raise RuntimeError("账户不存在")
             acc = dict(acc_row)
-            sess = mail_client.open_session(acc, resolve_secret(acc))
+            sess = connectors.open_session(acc, resolve_secret(acc), retry=True)
             sess.select_inbox()
             uids = [uid for _mid, uid in items]
             if action == "delete":
@@ -335,7 +371,7 @@ def sync_account(acc_id: int) -> int:
         acc = dict(row)
         _set_status(acc_id, "syncing", "连接中")
         secret = resolve_secret(acc)
-        sess = mail_client.open_session(acc, secret)
+        sess = connectors.open_session(acc, secret, retry=True)
         try:
             uidvalidity = sess.select_inbox()
             last_uid = acc["last_uid"]
@@ -356,6 +392,8 @@ def sync_account(acc_id: int) -> int:
             if uids:
                 _set_status(acc_id, "syncing", f"拉取 {len(uids)} 封")
                 custom = rules.load_custom_rules(conn)
+                # 历史库可能存着会造成灾难性回溯的正则；同步线程不能为此卡死。
+                custom = [r for r in custom if rules.is_safe_pattern(r["pattern"])]
                 # 分块抓取、分块入库：失败的 UID 与入库错误跨块累计，最后统一推进水位
                 failed: set[int] = set()
                 insert_error = ""
@@ -388,14 +426,15 @@ def sync_account(acc_id: int) -> int:
                             """INSERT OR IGNORE INTO messages
                                (account_id, uid, msg_id, subject, sender_name, sender_addr, to_addr,
                                 date_ts, snippet, body_text, body_html, category, otp_code, unread,
-                                has_attach, unsubscribe, created_ts, risk_level, risk_reasons,
-                                needs_review, confidence, header_signals, template_key,
-                                body_truncated)
-                               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                has_attach, unsubscribe, unsubscribe_kind, unsubscribe_target,
+                                created_ts, risk_level, risk_reasons, needs_review, confidence,
+                                header_signals, template_key, body_truncated)
+                               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             (acc_id, m["uid"], m["msg_id"], m["subject"], m["sender_name"],
                              m["sender_addr"], m.get("to_addr", ""), m["date_ts"], m["snippet"],
                              m["body_text"], m["body_html"], cat, otp, m["unread"], m["has_attach"],
-                             m["unsubscribe"], time.time(), scan["risk"],
+                             m["unsubscribe"], m.get("unsubscribe_kind", ""),
+                             m.get("unsubscribe_target", ""), time.time(), scan["risk"],
                              " · ".join(scan["reasons"])[:500], 0, confidence,
                              json.dumps(signals, sort_keys=True),
                              billing.template_key(m["sender_addr"], m["subject"]),
@@ -430,6 +469,7 @@ def sync_account(acc_id: int) -> int:
                     (uidvalidity, time.time(), acc_id),
                 )
             conn.commit()
+            _record_sync_success(acc_id)
             if _account_exists(conn, acc_id):
                 _set_status(acc_id, "idle", "", new_count)
             else:
@@ -452,10 +492,12 @@ def sync_account(acc_id: int) -> int:
         except Exception:
             pass
         if _account_exists(conn, acc_id):
+            _record_sync_failure(acc_id)
             _set_status(acc_id, "error", err)
         else:
             with _status_lock:
                 STATUS.pop(acc_id, None)
+                _FAIL_BACKOFF.pop(acc_id, None)
         return 0
     finally:
         lock.release()
@@ -626,6 +668,7 @@ class SyncEngine:
 
     def __init__(self):
         self._stop = threading.Event()
+        self._wake = threading.Event()
         self._workers = 0
         self._workers_lock = threading.Lock()
         self._gov_thread = None        # 当前治理线程：同一时间只允许一个
@@ -636,17 +679,29 @@ class SyncEngine:
 
     def stop(self):
         self._stop.set()
+        self._wake.set()
 
-    def trigger(self, acc_id: int):
+    def trigger(self, acc_id: int, *, clear_backoff: bool = True) -> bool:
+        acc_id = int(acc_id)
+        if clear_backoff:
+            # 手动触发同步立即清除连续失败退避，保证用户随时可重试
+            _record_sync_success(acc_id)
+        elif _in_backoff(acc_id):
+            # 实验性 IDLE 等自动唤醒必须尊重连续失败退避期，不绕过退避
+            return False
         with _force_lock:
             _force_queue.add(acc_id)
+        self._wake.set()
+        return True
 
     def trigger_all(self):
         conn = get_conn()
         rows = conn.execute("SELECT id FROM accounts WHERE enabled=1").fetchall()
         with _force_lock:
             for r in rows:
+                _record_sync_success(r["id"])
                 _force_queue.add(r["id"])
+        self._wake.set()
 
     def _drain_force_queue(self) -> list[int]:
         with _force_lock:
@@ -692,13 +747,15 @@ class SyncEngine:
         return True
 
     def _loop(self):
-        time.sleep(5)  # 等应用完全启动
+        if self._stop.wait(5):  # 等应用完全启动
+            return
         while not self._stop.is_set():
+            self._wake.clear()
             try:
                 self._tick()
             except Exception:
                 traceback.print_exc()
-            self._stop.wait(30)
+            self._wake.wait(30)
 
     def _tick(self):
         """单次心跳：排空手动队列 → 按 poll_interval 调度 → 异步治理 → 每日任务。"""
@@ -709,8 +766,8 @@ class SyncEngine:
         for r in conn.execute(
             "SELECT id, poll_interval, last_sync FROM accounts WHERE enabled=1"
         ).fetchall():
-            if _is_syncing(r["id"]):
-                continue   # 同步进行中，本轮跳过，不再空占 worker 名额
+            if _is_syncing(r["id"]) or _in_backoff(r["id"], now):
+                continue   # 同步进行中或处于连续失败退避期，本轮跳过
             if now - (r["last_sync"] or 0) >= max(60, r["poll_interval"] or 300):
                 self._spawn(r["id"])
         # 治理会调用 AI，可能跑几分钟：放到独立守护线程，且同一时间只允许一个。

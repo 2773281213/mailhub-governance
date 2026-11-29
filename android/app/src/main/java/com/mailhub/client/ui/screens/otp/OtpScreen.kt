@@ -70,6 +70,7 @@ fun OtpScreen(
     selectedTab: Int = 2,
     onSelectTab: (Int) -> Unit = {},
     onOpenIndex: () -> Unit = {},
+    onOpenMessage: (Long) -> Unit = {},
 ) {
     SwissScaffold(
         index = "03",
@@ -105,6 +106,7 @@ fun OtpScreen(
                     zoneId = meta.zoneId,
                     nowTs = state.nowTs,
                     onCopy = { onEvent(OtpEvent.Copy(latest.otpCode)) },
+                    onOpenMessage = { onOpenMessage(latest.id) },
                 )
 
                 state.loading -> {
@@ -176,6 +178,7 @@ private fun LatestCode(
     zoneId: String,
     nowTs: Double,
     onCopy: () -> Unit,
+    onOpenMessage: () -> Unit,
 ) {
     val colors = LocalSwissColors.current
     GridRow {
@@ -204,6 +207,13 @@ private fun LatestCode(
             onClick = onCopy,
             kind = SwissButtonKind.Primary,
             modifier = Modifier.cols(1, 6),
+        )
+        SwissButton(
+            text = "原邮件",
+            onClick = onOpenMessage,
+            kind = SwissButtonKind.Outline,
+            enabled = item.id > 0L,
+            modifier = Modifier.cols(7, 6),
         )
     }
 }
@@ -370,6 +380,7 @@ fun OtpScreenHost(
     selectedTab: Int = 2,
     onSelectTab: (Int) -> Unit = {},
     onOpenIndex: () -> Unit = {},
+    onOpenMessage: (Long) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val clipboard = rememberSensitiveClipboard()
@@ -399,5 +410,6 @@ fun OtpScreenHost(
         selectedTab = selectedTab,
         onSelectTab = onSelectTab,
         onOpenIndex = onOpenIndex,
+        onOpenMessage = onOpenMessage,
     )
 }
