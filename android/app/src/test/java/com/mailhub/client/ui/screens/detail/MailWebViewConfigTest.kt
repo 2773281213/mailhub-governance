@@ -76,6 +76,14 @@ class MailWebViewConfigTest {
     }
 
     @Test
+    fun nonAsciiHostFallsBackToAuthorityAndNeverShowsTheToken() {
+        assertEquals("退订.example", hostOf("https://退订.example/u?token=SECRET"))
+        assertEquals("straße.example", hostOf("https://straße.example/u?t=SECRET"))
+        assertEquals("еvil.example", hostOf("https://paypal.com@еvil.example/login?token=SECRET"))
+        assertFalse(hostOf("https://退订.example/u?token=SECRET").contains("SECRET"))
+    }
+
+    @Test
     fun firstConfigApplicationAlwaysLoadsTheBody() {
         val config = mailWebViewConfig(isRisky = false, showExternalImages = false)
 

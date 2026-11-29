@@ -96,4 +96,20 @@ class DetailScreenshotTest {
         ),
         overlay = false,
     )
+
+    @Test
+    @Config(qualifiers = "w360dp-h2100dp-xxhdpi")
+    fun detailUnsubscribeLightW360() = capture(
+        "detail_unsubscribe_light_w360",
+        detailFixtureState(unsubscribeDetail()),
+        overlay = false,
+    )
+
+    @Test
+    @Config(qualifiers = "w360dp-h2100dp-xxhdpi")
+    fun detailUnsubscribeConfirmLightW360() = capture(
+        "detail_unsubscribe_confirm_light_w360",
+        detailFixtureState(unsubscribeDetail()).copy(confirmingUnsubscribe = true),
+        overlay = false,
+    )
 }

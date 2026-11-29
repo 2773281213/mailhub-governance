@@ -140,6 +140,19 @@ fun DetailScreen(
                 danger = true,
             )
         }
+        if (state.confirmingUnsubscribe) {
+            val confirmedMessage = message
+            val host = confirmedMessage?.let { unsubscribeTargetHost(it.unsubscribeTarget) }
+            if (confirmedMessage != null && host != null) {
+                ConfirmPanel(
+                    title = "确认一键退订？",
+                    message = unsubscribeConfirmText(confirmedMessage, host),
+                    confirmText = "确认退订",
+                    onConfirm = { onEvent(DetailEvent.ConfirmUnsubscribe) },
+                    onCancel = { onEvent(DetailEvent.DismissUnsubscribe) },
+                )
+            }
+        }
         val pendingLink = state.pendingLink
         if (pendingLink != null) {
             ConfirmPanel(
@@ -216,6 +229,9 @@ private fun DetailBody(
     if (state.decisionsExpanded) {
         DecisionTraceSection(state = state, zoneId = meta.zoneId, onEvent = onEvent)
     }
+    if (showsUnsubscribeSection(message)) {
+        UnsubscribeSection(state = state, message = message, zoneId = meta.zoneId, onEvent = onEvent)
+    }
     Spacer(modifier = Modifier.height(SwissSpace.S))
 
     if (showsOtpBlock(isRisky = message.isRisky, otpCode = message.otpCode)) {
@@ -281,6 +297,84 @@ private fun DetailBody(
         )
     }
     Spacer(modifier = Modifier.height(SwissSpace.Xl))
+}
+
+/** 只在邮件详情内显示 RFC 8058 状态与退订入口；风险邮件在调用处整体隐藏。 */
+@Composable
+private fun UnsubscribeSection(
+    state: DetailUiState,
+    message: MessageDetail,
+    zoneId: String,
+    onEvent: (DetailEvent) -> Unit,
+) {
+    val host = unsubscribeTargetHost(message.unsubscribeTarget)
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+    SectionHeader(index = "02", title = "邮件列表退订")
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+    when {
+        message.unsubscribedTs > 0.0 ->
+            TableRow(label = "退订状态", value = unsubscribeStatusText(message, zoneId))
+
+        message.unsubscribeKind == "one_click" && host != null -> {
+            TableRow(label = "退订目标", value = unsubscribeHostText(host))
+            Spacer(modifier = Modifier.height(SwissSpace.Xs))
+            GridRow {
+                SwissButton(
+                    // SwissButton 会自己追加「→」
+                    text = if (state.unsubscribing) "提交中…" else "一键退订",
+                    onClick = { onEvent(DetailEvent.RequestUnsubscribe) },
+                    kind = SwissButtonKind.Primary,
+                    enabled = !state.unsubscribing,
+                    modifier = Modifier.cols(1, 7),
+                )
+            }
+            ExternalUnsubscribeButton(target = message.unsubscribeTarget, onEvent = onEvent)
+            UnsubscribeCaption(
+                "确认后直连退订服务器发送 RFC 8058 请求，不经过系统代理；" +
+                    "若当前网络必须经代理才能上网，请改用外部浏览器打开。",
+            )
+        }
+
+        message.unsubscribeKind == "https_link" && host != null -> {
+            TableRow(label = "网页退订", value = unsubscribeHostText(host))
+            ExternalUnsubscribeButton(target = message.unsubscribeTarget, onEvent = onEvent)
+            UnsubscribeCaption("该邮件仅提供网页退订链接，不支持自动一键退订。链接可能包含识别令牌，请先核对上面的主机。")
+        }
+
+        message.unsubscribeKind == "mailto" ->
+            TableRow(label = "退订", value = "该邮件仅提供发信退订（mailto），MailHub 不会代发邮件，请在原邮箱客户端处理。")
+
+        message.unsubscribe == 1 ->
+            TableRow(label = "退订", value = "该邮件含退订头，但没有可用的安全退订地址；请在正文底部或原邮箱客户端操作。")
+    }
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+}
+
+/** 交给外部浏览器处理退订链接：走既有的 TapLink → 链接确认面板 → 外部打开流程。 */
+@Composable
+private fun ExternalUnsubscribeButton(target: String, onEvent: (DetailEvent) -> Unit) {
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+    GridRow {
+        SwissButton(
+            text = "在外部浏览器打开",
+            onClick = { onEvent(DetailEvent.TapLink(target)) },
+            kind = SwissButtonKind.Outline,
+            modifier = Modifier.cols(1, 8),
+        )
+    }
+}
+
+@Composable
+private fun UnsubscribeCaption(text: String) {
+    Spacer(modifier = Modifier.height(SwissSpace.Xs))
+    GridRow {
+        SText(
+            text = text,
+            style = SwissType.caption(),
+            modifier = Modifier.cols(1, 11),
+            color = LocalSwissColors.current.foreground,
+        )
+    }
 }
 
 /** 每行 3 个基础分类筛选项，每项占 4 栏，铺满 12 栏。 */

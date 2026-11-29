@@ -3,6 +3,7 @@ package com.mailhub.client.data.net
 import com.mailhub.client.data.FakeCipher
 import com.mailhub.client.data.InMemoryDataStore
 import com.mailhub.client.data.model.LoginRequest
+import com.mailhub.client.data.model.UnsubscribeRequest
 import com.mailhub.client.data.repo.AuthRepository
 import com.mailhub.client.data.session.SessionManager
 import com.mailhub.client.data.session.SessionState
@@ -97,6 +98,23 @@ class ApiClientTest {
         assertEquals("Bearer tok-123", metaRequest.headers["Authorization"])
         assertEquals("Bearer tok-123", logoutRequest.headers["Authorization"])
         assertNull(logoutRequest.headers["Origin"])
+    }
+
+    @Test
+    fun unsubscribeConflictKeepsTheStructuredCodeAndMessage() = runBlocking {
+        server.enqueue(
+            jsonResponse(
+                409,
+                """{"detail":{"code":"in_progress","message":"该邮件正在执行退订请求，请勿重复提交"}}""",
+            ),
+        )
+
+        val result = client.call { it.unsubscribe(17, UnsubscribeRequest(confirmed = true)) }
+
+        val error = result.exceptionOrNull()
+        assertTrue(error is ApiError.Conflict)
+        assertEquals("in_progress", (error as ApiError.Conflict).code)
+        assertEquals("该邮件正在执行退订请求，请勿重复提交", error.detail)
     }
 
     @Test

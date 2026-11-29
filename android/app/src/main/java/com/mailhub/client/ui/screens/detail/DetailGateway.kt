@@ -6,6 +6,7 @@ import com.mailhub.client.data.model.BatchResult
 import com.mailhub.client.data.model.CategoryUpdateResult
 import com.mailhub.client.data.model.MessageDecisions
 import com.mailhub.client.data.model.MessageDetail
+import com.mailhub.client.data.model.UnsubscribeResult
 import com.mailhub.client.data.model.Meta
 import com.mailhub.client.data.repo.MailRepository
 
@@ -26,6 +27,9 @@ interface DetailGateway {
 
     /** 批量接口，删除与标未读都走它。 */
     suspend fun batch(request: BatchRequest): Result<BatchResult>
+
+    /** RFC 8058 单封退订，网络实现由当前会话决定（远程服务或本机 `:core`）。 */
+    suspend fun unsubscribe(id: Long, confirmed: Boolean): Result<UnsubscribeResult>
 
     /** 单封人工分类纠偏（`POST /api/messages/{id}/category`）。 */
     suspend fun updateCategory(
@@ -50,6 +54,9 @@ fun detailGatewayOf(repository: MailRepository): DetailGateway = object : Detail
 
     override suspend fun batch(request: BatchRequest): Result<BatchResult> =
         repository.batch(request)
+
+    override suspend fun unsubscribe(id: Long, confirmed: Boolean): Result<UnsubscribeResult> =
+        repository.unsubscribe(id, confirmed)
 
     override suspend fun updateCategory(
         id: Long,

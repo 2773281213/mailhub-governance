@@ -59,6 +59,14 @@ fun plainDetail(): MessageDetail = MessageDetail(
     bodyTruncated = 1,
 )
 
+/** 一封无风险订阅邮件，具有纯 ASCII RFC 8058 一键退订目标。 */
+fun unsubscribeDetail(): MessageDetail = plainDetail().copy(
+    senderAddr = "digest@example.com",
+    unsubscribe = 1,
+    unsubscribeKind = "one_click",
+    unsubscribeTarget = "https://list.example.com/unsubscribe?token=screenshot-only",
+)
+
 /** 一封高风险邮件：带风险平涂块、验证码、判定依据，正文仍是纯文本。 */
 fun riskyDetail(): MessageDetail = MessageDetail(
     id = 42,

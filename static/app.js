@@ -54,8 +54,14 @@ async function api(path, opts = {}) {
     throw err;
   }
   if (!res.ok) {
-    const err = new Error(data.detail || `请求失败 (${res.status})`);
+    const detail = data.detail;
+    const detailText = detail && typeof detail === "object"
+      ? (typeof detail.message === "string" ? detail.message : `请求失败 (${res.status})`)
+      : (detail || `请求失败 (${res.status})`);
+    const err = new Error(detailText);
     err.status = res.status;
+    err.code = detail && typeof detail === "object" ? String(detail.code || "") : "";
+    err.retryAfter = Number.parseInt(res.headers.get("Retry-After") || "0", 10) || 0;
     err.protected = res.headers.get("X-MailHub-Protected") === "1";
     throw err;
   }
@@ -193,7 +199,7 @@ const ACTION_LABELS = {
   change_category: "修正分类", batch_category: "批量改分类", apply_rules: "应用自定义规则",
   bill_tier: "账单定级", delete_account: "删除账户", change_password: "修改管理密码",
   revoke_session: "吊销设备会话", revoke_sessions: "退出其他设备", clean: "批量清理",
-  backup_database: "下载数据库备份", export_audit: "导出审计日志",
+  backup_database: "下载数据库备份", export_audit: "导出审计日志", unsubscribe: "一键退订",
 };
 const ACTOR_LABELS = { user: "管理员", system: "系统", ai: "AI", rule: "规则", demo: "演示" };
 const FIELD_LABELS = { sender: "发件人", subject: "主题", body: "正文" };
@@ -525,7 +531,7 @@ function trapDialogFocus(ev, container) {
 
 document.addEventListener("keydown", ev => {
   if (ev.key === "Escape") {
-    if (!$("#modal-mask").classList.contains("hidden")) { closeModal(); return; }
+    if (!$("#modal-mask").classList.contains("hidden")) { if (!modalBusy) closeModal(); return; }
     if (!$("#drawer").classList.contains("hidden")) { closeDrawer(); return; }
     return;
   }
@@ -1210,6 +1216,111 @@ function renderEvidenceChips(ev) {
   return chips.length ? `<div class="ev-chips">${chips.join("")}</div>` : `<span class="faint">无额外特征信号</span>`;
 }
 
+// 后端在同步时已把退订目标规范化为 `https://<主机><路径>`（不含端口与账号，校验规则只在后端一处维护）；
+// 这里只截出主机用于展示，不做 IDNA / Unicode 解码。
+function unsubscribeTargetHost(target) {
+  const match = /^https:\/\/([^/?#]+)/.exec(String(target || ""));
+  return match ? match[1] : "";
+}
+
+// 含 xn-- 标签或任何非 ASCII 字符的主机都提示核对（同形字欺骗风险最高的就是这两类）。
+function needsIdnNotice(host) {
+  return /[^\x00-\x7f]/.test(host) || host.toLowerCase().split(".").some(label => label.startsWith("xn--"));
+}
+
+function unsubscribeHostHtml(host) {
+  return `<code>${esc(host)}</code>${needsIdnNotice(host) ? `<em>国际化域名，请核对</em>` : ""}`;
+}
+
+function externalUnsubscribeLink(target, label) {
+  return `<a class="btn sm" href="${esc(target)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+}
+
+const UNSUBSCRIBE_PRIVACY_TEXT = "对方服务器会看到 MailHub 服务器的公网 IP，并能确认该邮箱收到过这封邮件；请求不包含邮件正文。";
+
+function renderUnsubscribeArea(m, risky) {
+  if (risky) return "";
+  const kind = m.unsubscribe_kind || "";
+  const target = String(m.unsubscribe_target || "");
+  const host = unsubscribeTargetHost(target);
+  const section = inner => `<section class="d-unsubscribe" id="d-unsubscribe">${inner}</section>`;
+  const doneTs = Number(m.unsubscribed_ts || 0);
+  if (doneTs > 0) {
+    return section(`<strong>退订状态</strong><span class="unsub-status">✓ 已于 ${esc(fmtDateTime(doneTs))} 提交一键退订${host ? `（${esc(host)}）` : ""}</span>`);
+  }
+  if (kind === "one_click" && host) {
+    return section(`<strong>邮件列表退订</strong><span>目标：${unsubscribeHostHtml(host)}</span>
+      <button class="btn sm primary" id="d-unsubscribe-start">一键退订 →</button>
+      ${externalUnsubscribeLink(target, "在外部浏览器打开 ↗")}
+      <small>确认后由 MailHub 服务器直连发送 RFC 8058 退订请求，不经过系统代理；${UNSUBSCRIBE_PRIVACY_TEXT}若当前网络必须经代理才能上网，请改用外部浏览器打开。</small>`);
+  }
+  if (kind === "https_link" && host) {
+    return section(`<strong>邮件列表退订</strong><span>网页退订：${unsubscribeHostHtml(host)}</span>
+      ${externalUnsubscribeLink(target, "在外部浏览器打开 ↗")}
+      <small>该邮件仅提供网页退订链接，不支持自动一键退订。链接可能包含识别令牌，打开后由外部网站处理，请先核对上面的主机。</small>`);
+  }
+  if (kind === "mailto") {
+    return section(`<strong>邮件列表退订</strong><span>该邮件仅提供发信退订（mailto），MailHub 不会代发邮件，请在原邮箱客户端处理。</span>`);
+  }
+  if (Number(m.unsubscribe || 0) === 1) {
+    return section(`<strong>邮件列表退订</strong><span>该邮件含退订头，但没有可用的安全退订地址；请在正文底部或原邮箱客户端操作。</span>`);
+  }
+  return "";
+}
+
+function unsubscribeErrorText(error) {
+  if (error.status === 409 && error.code === "in_progress") return "这封邮件的退订请求正在处理中，请勿重复提交。";
+  if (error.status === 409 && error.code === "confirm_required") return "请先确认这次不可逆的退订操作。";
+  if (error.status === 429) return `退订操作过于频繁，请 ${Math.max(1, error.retryAfter || 1)} 秒后再试。`;
+  if (error.status === 502) return "退订服务器暂时失败，请稍后重试，或点「在外部浏览器打开」自行退订。";
+  if (error.status === 504) return "安全直连退订超时；如果当前网络必须经代理，请点「在外部浏览器打开」自行退订。";
+  if (error.status === 403) return error.message || "安全策略禁止这封邮件自动退订。";
+  return error.message || "退订失败，请稍后重试。";
+}
+
+function openUnsubscribeConfirm(id, message) {
+  const host = unsubscribeTargetHost(message.unsubscribe_target);
+  if (!host || isRiskyMessage(message) || message.unsubscribe_kind !== "one_click") return;
+  const sender = message.sender_addr || "(未知)";
+  const displayName = message.sender_name && message.sender_name !== message.sender_addr
+    ? `<span class="faint">（显示名：${esc(message.sender_name)}）</span>` : "";
+  openModal(`<h3>确认一键退订？</h3>
+    <p><b>真实发件人：</b><code>${esc(sender)}</code>${displayName}</p>
+    <p><b>目标主机：</b>${unsubscribeHostHtml(host)}</p>
+    <p><b>不可逆：</b>确认后 MailHub 服务器会直接向该主机发送 RFC 8058 一键退订请求（POST），无法撤销。</p>
+    <p><b>隐私：</b>${UNSUBSCRIBE_PRIVACY_TEXT}</p>
+    <div class="ops"><button class="btn" id="d-unsubscribe-cancel">取消</button><button class="btn primary" id="d-unsubscribe-confirm">确认退订</button></div>`);
+  $("#d-unsubscribe-cancel").addEventListener("click", closeModal);
+  $("#d-unsubscribe-confirm").addEventListener("click", async ev => {
+    const confirmBtn = ev.currentTarget;
+    // 请求发出后不可撤回：锁住弹窗（取消 / Esc / 点遮罩都不再关闭），避免用户误以为能中止
+    modalBusy = true;
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = "提交中…";
+    $("#d-unsubscribe-cancel").disabled = true;
+    const startBtn = $("#d-unsubscribe-start");
+    if (startBtn) startBtn.disabled = true;
+    let result = null, failure = null;
+    try {
+      result = await api(`/messages/${id}/unsubscribe`, { method: "POST", body: { confirmed: true } });
+    } catch (error) {
+      failure = error;
+    } finally {
+      modalBusy = false;
+    }
+    if (confirmBtn.isConnected) closeModal();
+    if (failure) {
+      if (startBtn?.isConnected) startBtn.disabled = false;
+      toast(unsubscribeErrorText(failure), true);
+      return;
+    }
+    toast(result.already_unsubscribed ? "这封邮件已经退订。" : `已向 ${result.host} 提交退订请求。`);
+    // 只在抽屉仍显示同一封邮件时刷新，不打扰用户已切换到的其他邮件
+    const drawer = $("#drawer");
+    if (!drawer.classList.contains("hidden") && drawer.dataset.mailId === String(id)) await openMail(id);
+  });
+}
+
 async function openMail(id) {
   const drawer = $("#drawer"), mask = $("#drawer-mask");
   const wasHidden = drawer.classList.contains("hidden");
@@ -1221,6 +1332,7 @@ async function openMail(id) {
   }
   let m;
   try { m = await api(`/messages/${id}`); } catch (e) { toast(e.message, true); return; }
+  drawer.dataset.mailId = String(id);
   if (m.unread) {
     $$(`.mail-row[data-id="${id}"]`).forEach(row => row.classList.remove("unread"));
     refreshBadge();
@@ -1273,6 +1385,7 @@ async function openMail(id) {
     </div>` : ""}
     ${m.otp_code && !risky ? `<div class="d-otp-line"><span>验证码</span><span class="code">${esc(m.otp_code)}</span>
       <button class="btn sm" id="d-copy-otp">复制</button></div>` : ""}
+      ${renderUnsubscribeArea(m, risky)}
     <div class="d-ops">
       <button class="btn sm" id="d-unread">标为未读</button>
       <button class="btn sm danger" id="d-del">删除(仅本地)</button>
@@ -1363,6 +1476,7 @@ async function openMail(id) {
   mask.onclick = closeDrawer;
   $("#d-close").addEventListener("click", closeDrawer);
   $("#d-copy-otp")?.addEventListener("click", () => copyText(m.otp_code));
+  $("#d-unsubscribe-start")?.addEventListener("click", () => openUnsubscribeConfirm(id, m));
   if (wasHidden) $("#d-close")?.focus();
 
   $$("[data-bill-tier]", drawer).forEach(b => b.addEventListener("click", async () => {
@@ -2692,6 +2806,9 @@ async function loadDeployStatus() {
 
 /* ---------- 弹窗 ---------- */
 
+// 弹窗正在执行不可撤回的请求时置真：Esc 与点遮罩不再关闭弹窗
+let modalBusy = false;
+
 function openModal(html) {
   if ($("#modal-mask").classList.contains("hidden")) {
     lastModalOpener = document.activeElement;
@@ -2710,7 +2827,7 @@ function closeModal() {
   }
   lastModalOpener = null;
 }
-$("#modal-mask").addEventListener("click", ev => { if (ev.target.id === "modal-mask") closeModal(); });
+$("#modal-mask").addEventListener("click", ev => { if (ev.target.id === "modal-mask" && !modalBusy) closeModal(); });
 
 /* ---------- 启动 ---------- */
 boot();

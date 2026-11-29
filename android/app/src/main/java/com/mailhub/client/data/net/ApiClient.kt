@@ -2,6 +2,7 @@ package com.mailhub.client.data.net
 
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -167,19 +168,23 @@ internal fun HttpUrl.isAuthEndpoint(): Boolean {
 }
 
 private fun HttpException.toApiError(): ApiError {
-    val detail = runCatching {
+    val parsedDetail = runCatching {
         val body = response()?.errorBody()?.string()
         if (body.isNullOrBlank()) {
             null
         } else {
-            ApiJson.parseToJsonElement(body).jsonObject["detail"]?.jsonPrimitive?.contentOrNull
+            ApiJson.parseToJsonElement(body).jsonObject["detail"]
         }
     }.getOrNull()
+    val detailObject = parsedDetail as? JsonObject
+    val detail = detailObject?.get("message")?.jsonPrimitive?.contentOrNull
+        ?: runCatching { parsedDetail?.jsonPrimitive?.contentOrNull }.getOrNull()
+    val detailCode = detailObject?.get("code")?.jsonPrimitive?.contentOrNull
     val response = response()
     return when (code()) {
         401 -> ApiError.Unauthorized(detail)
         403 -> ApiError.Forbidden(detail, response?.headers()?.get("X-MailHub-Protected") == "1")
-        409 -> ApiError.Conflict(detail)
+        409 -> ApiError.Conflict(detail, detailCode)
         429 -> ApiError.TooManyRequests(response?.headers()?.get("Retry-After")?.toIntOrNull() ?: 0)
         else -> ApiError.Server(code(), detail)
     }

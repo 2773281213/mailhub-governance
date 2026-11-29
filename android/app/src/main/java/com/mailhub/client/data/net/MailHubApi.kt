@@ -18,6 +18,8 @@ import com.mailhub.client.data.model.Meta
 import com.mailhub.client.data.model.OkResponse
 import com.mailhub.client.data.model.OtpItem
 import com.mailhub.client.data.model.Overview
+import com.mailhub.client.data.model.UnsubscribeRequest
+import com.mailhub.client.data.model.UnsubscribeResult
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
@@ -73,6 +75,12 @@ interface MailHubApi {
         @Path("id") id: Long,
         @Body body: CategoryUpdateRequest,
     ): CategoryUpdateResult
+
+    @POST("api/messages/{id}/unsubscribe")
+    suspend fun unsubscribe(
+        @Path("id") id: Long,
+        @Body body: UnsubscribeRequest,
+    ): UnsubscribeResult
 
     @GET("api/messages/{id}/decisions")
     suspend fun messageDecisions(

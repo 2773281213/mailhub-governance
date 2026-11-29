@@ -607,6 +607,17 @@ input[type=checkbox] { accent-color: var(--accent); }
 .drawer .d-meta { color: var(--muted); font-size: 12.5px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .drawer .d-ops { display: flex; gap: 8px; padding: 10px 24px; border-bottom: 1px solid var(--border); flex-wrap: wrap; align-items: center; }
 .drawer .d-body { flex: 1; overflow: auto; padding: 4px; }
+.d-unsubscribe {
+  display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap;
+  padding: 10px 24px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 12.5px;
+}
+.d-unsubscribe > strong { color: var(--text); }
+.d-unsubscribe code { color: var(--text); overflow-wrap: anywhere; }
+.d-unsubscribe em { margin-left: 6px; color: var(--amber-ink); font-style: normal; font-weight: 600; }
+.d-unsubscribe small { flex-basis: 100%; color: var(--faint); line-height: 1.45; }
+.d-unsubscribe .unsub-status { color: var(--ok-ink); font-weight: 650; }
+/* 确认弹窗里的发件地址与目标主机必须完整可见（窄屏下按任意位置折行，不出横向滚动） */
+.modal code { overflow-wrap: anywhere; word-break: break-all; }
 .drawer iframe { width: 100%; height: 100%; min-height: 360px; border: 0; background: #fff; border-radius: 0 0 20px 20px; }
 .drawer pre.plain { padding: 22px; white-space: pre-wrap; font-family: var(--font); font-size: 13.5px; word-break: break-word; }
 .d-otp-line { padding: 11px 24px; background: var(--amber-bg); display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
@@ -639,7 +650,7 @@ input[type=checkbox] { accent-color: var(--accent); }
 .trace-item { padding: 6px 8px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); }
 
 /* ---------- 弹窗 ---------- */
-.modal-mask { display: flex; align-items: center; justify-content: center; }
+.modal-mask { display: flex; align-items: center; justify-content: center; z-index: 60; }
 .modal {
   width: min(500px, 92vw); max-height: 88vh; overflow: auto;
   background: var(--panel); border: 1px solid var(--border); border-radius: 22px; padding: 24px 26px;

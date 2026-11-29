@@ -9,7 +9,9 @@ import com.mailhub.client.data.model.DefaultEditableCategories
 import com.mailhub.client.data.model.MessageDecisions
 import com.mailhub.client.data.model.MessageDetail
 import com.mailhub.client.data.model.Meta
+import com.mailhub.client.data.model.UnsubscribeResult
 import com.mailhub.client.data.net.ApiError
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -53,6 +55,7 @@ class DetailViewModelTest {
         val messageCalls = mutableListOf<Pair<Long, Boolean>>()
         val categoryCalls = mutableListOf<Triple<Long, String, Boolean>>()
         val decisionCalls = mutableListOf<Long>()
+        val unsubscribeCalls = mutableListOf<Pair<Long, Boolean>>()
 
         /** 默认：不带 override_protection 的删除被安全策略拦下，带上之后成功。 */
         var batchResult: (BatchRequest) -> Result<BatchResult> = { request ->
@@ -91,9 +94,26 @@ class DetailViewModelTest {
             )
         }
 
+        var unsubscribeResult: (Long, Boolean) -> Result<UnsubscribeResult> = { id, _ ->
+            Result.success(
+                UnsubscribeResult(
+                    ok = true,
+                    id = id,
+                    unsubscribedTs = 1792468800.0,
+                    host = "list.example.com",
+                ),
+            )
+        }
+
+        /** 按 id 返回详情；默认所有 id 都返回构造时给的那封。 */
+        var detailFor: (Long) -> MessageDetail = { detail }
+
+        /** 非空时退订请求挂起到它完成，用来模拟耗时的直连。 */
+        var unsubscribeGate: CompletableDeferred<Unit>? = null
+
         override suspend fun message(id: Long, markRead: Boolean): Result<MessageDetail> {
             messageCalls += id to markRead
-            return Result.success(detail)
+            return Result.success(detailFor(id))
         }
 
         override suspend fun meta(): Result<Meta> = Result.success(
@@ -108,6 +128,12 @@ class DetailViewModelTest {
         override suspend fun batch(request: BatchRequest): Result<BatchResult> {
             batches += request
             return batchResult(request)
+        }
+
+        override suspend fun unsubscribe(id: Long, confirmed: Boolean): Result<UnsubscribeResult> {
+            unsubscribeCalls += id to confirmed
+            unsubscribeGate?.await()
+            return unsubscribeResult(id, confirmed)
         }
 
         override suspend fun updateCategory(
@@ -404,5 +430,83 @@ class DetailViewModelTest {
         viewModel.onEvent(DetailEvent.SubmitCategory)
         advanceUntilIdle()
         assertEquals("展开状态下改分类应自动刷新裁决轨迹", 2, gateway.decisionsCount)
+    }
+
+    @Test
+    fun unsubscribeRequiresASecondConfirmationAndUpdatesTheDetailState() = runTest(dispatcher) {
+        val gateway = FakeDetailGateway(unsubscribeDetail())
+        val viewModel = DetailViewModel(gateway)
+        viewModel.onEnter(91)
+        advanceUntilIdle()
+
+        viewModel.onEvent(DetailEvent.RequestUnsubscribe)
+        assertTrue(viewModel.state.value.confirmingUnsubscribe)
+        assertTrue(gateway.unsubscribeCalls.isEmpty())
+
+        viewModel.onEvent(DetailEvent.ConfirmUnsubscribe)
+        advanceUntilIdle()
+
+        assertEquals(listOf(91L to true), gateway.unsubscribeCalls)
+        assertFalse(viewModel.state.value.confirmingUnsubscribe)
+        assertEquals(1792468800.0, viewModel.state.value.message?.unsubscribedTs)
+        assertTrue(viewModel.state.value.notice.orEmpty().contains("list.example.com"))
+    }
+
+    @Test
+    fun viewModelNeverSubmitsUnsubscribeForRiskyOrSuspiciousMail() = runTest(dispatcher) {
+        val gateway = FakeDetailGateway(unsubscribeDetail().copy(category = "可疑", riskLevel = "none"))
+        val viewModel = DetailViewModel(gateway)
+        viewModel.onEnter(91)
+        advanceUntilIdle()
+
+        viewModel.onEvent(DetailEvent.RequestUnsubscribe)
+        viewModel.onEvent(DetailEvent.ConfirmUnsubscribe)
+        advanceUntilIdle()
+
+        assertTrue(gateway.unsubscribeCalls.isEmpty())
+        assertFalse(viewModel.state.value.confirmingUnsubscribe)
+    }
+
+    @Test
+    fun lateUnsubscribeResultIsNotWrittenOntoAnotherMessage() = runTest(dispatcher) {
+        val gateway = FakeDetailGateway(unsubscribeDetail())
+        gateway.detailFor = { id -> unsubscribeDetail().copy(id = id) }
+        val gate = CompletableDeferred<Unit>()
+        gateway.unsubscribeGate = gate
+        val viewModel = DetailViewModel(gateway)
+        viewModel.onEnter(91)
+        advanceUntilIdle()
+        viewModel.onEvent(DetailEvent.RequestUnsubscribe)
+        viewModel.onEvent(DetailEvent.ConfirmUnsubscribe)
+        advanceUntilIdle()
+        assertEquals(listOf(91L to true), gateway.unsubscribeCalls)
+
+        // 请求还在直连途中，用户已经切到另一封同样可退订的邮件
+        viewModel.onEnter(92)
+        advanceUntilIdle()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(92L, state.message?.id)
+        assertEquals("迟到的结果不能把 B 标成已退订", 0.0, state.message?.unsubscribedTs)
+        assertFalse(state.unsubscribing)
+        assertFalse(state.notice.orEmpty().contains("list.example.com"))
+    }
+
+    @Test
+    fun unsubscribeConflictCodesAreReportedToTheUser() = runTest(dispatcher) {
+        val gateway = FakeDetailGateway(unsubscribeDetail())
+        gateway.unsubscribeResult = { _, _ -> Result.failure(ApiError.Conflict("busy", "in_progress")) }
+        val viewModel = DetailViewModel(gateway)
+        viewModel.onEnter(91)
+        advanceUntilIdle()
+        viewModel.onEvent(DetailEvent.RequestUnsubscribe)
+        viewModel.onEvent(DetailEvent.ConfirmUnsubscribe)
+        advanceUntilIdle()
+
+        assertEquals("这封邮件的退订请求正在处理中，请勿重复提交。", viewModel.state.value.notice)
+        assertFalse(viewModel.state.value.unsubscribing)
+        assertEquals(0.0, viewModel.state.value.message?.unsubscribedTs)
     }
 }

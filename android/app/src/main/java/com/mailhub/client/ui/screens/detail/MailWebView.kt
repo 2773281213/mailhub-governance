@@ -83,8 +83,18 @@ fun allowsNetworkRequest(url: String, method: String, config: MailWebViewConfig)
     return url.startsWith("https://", ignoreCase = true)
 }
 
-/** 确认框里显示的完整域名；解析不出主机名时原样返回地址。 */
-fun hostOf(url: String): String = runCatching { URI(url).host ?: url }.getOrDefault(url)
+/**
+ * 确认框里显示的完整域名。
+ *
+ * `java.net.URI` 解析不了非 ASCII 主机（`https://退订.example/…` 的 host 是 null），这时退回到
+ * 原始 authority 里 `@` 之后的部分；绝不回退成整条地址——路径和查询串里可能带退订或登录令牌。
+ * 只有连 `://` 都没有的地址（如 `about:blank`）才原样返回。
+ */
+fun hostOf(url: String): String {
+    runCatching { URI(url).host }.getOrNull()?.let { return it }
+    val authority = url.substringAfter("://", "").takeWhile { it != '/' && it != '?' && it != '#' && it != '\\' }
+    return authority.substringAfterLast('@').ifEmpty { url }
+}
 
 /**
  * 配置变化后是否需要重新加载正文。

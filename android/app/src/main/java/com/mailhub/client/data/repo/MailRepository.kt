@@ -16,6 +16,8 @@ import com.mailhub.client.data.model.Meta
 import com.mailhub.client.data.model.OkResponse
 import com.mailhub.client.data.model.OtpItem
 import com.mailhub.client.data.model.Overview
+import com.mailhub.client.data.model.UnsubscribeRequest
+import com.mailhub.client.data.model.UnsubscribeResult
 import com.mailhub.client.data.net.ApiError
 import com.mailhub.client.data.net.MailHubApi
 import com.mailhub.client.data.session.SessionManager
@@ -65,6 +67,10 @@ class MailRepository(private val sessionManager: SessionManager) {
         clearRisk: Boolean = false,
     ): Result<CategoryUpdateResult> = call {
         it.updateMessageCategory(id, CategoryUpdateRequest(category = category, clearRisk = clearRisk))
+    }
+
+    suspend fun unsubscribe(id: Long, confirmed: Boolean): Result<UnsubscribeResult> = call {
+        it.unsubscribe(id, UnsubscribeRequest(confirmed = confirmed))
     }
 
     suspend fun messageDecisions(id: Long, limit: Int = 20): Result<MessageDecisions> =

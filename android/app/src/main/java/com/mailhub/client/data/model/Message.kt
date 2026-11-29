@@ -81,6 +81,11 @@ data class MessageDetail(
     @SerialName("display_category") val displayCategory: String = "",
     // 正文过大时后端只同步开头部分，1 表示被截断
     @SerialName("body_truncated") val bodyTruncated: Int = 0,
+    /** 是否包含退订头；旧存量邮件可能只有该布尔值而没有可用目标。 */
+    val unsubscribe: Int = 0,
+    @SerialName("unsubscribe_kind") val unsubscribeKind: String = "",
+    @SerialName("unsubscribe_target") val unsubscribeTarget: String = "",
+    @SerialName("unsubscribed_ts") val unsubscribedTs: Double = 0.0,
 ) {
     val isUnread: Boolean get() = unread == 1
     val hasAttachment: Boolean get() = hasAttach == 1
@@ -177,6 +182,20 @@ data class CategoryUpdateResult(
     @SerialName("risk_level") val riskLevel: String = "none",
     @SerialName("audit_id") val auditId: Long = 0,
     @SerialName("rule_id") val ruleId: Long = 0,
+)
+
+/** RFC 8058 单封退订确认请求。 */
+@Serializable
+data class UnsubscribeRequest(val confirmed: Boolean = false)
+
+/** 退订结果；host 只包含 ASCII 主机名，不含令牌路径。 */
+@Serializable
+data class UnsubscribeResult(
+    val ok: Boolean = false,
+    val id: Long = 0,
+    @SerialName("already_unsubscribed") val alreadyUnsubscribed: Boolean = false,
+    @SerialName("unsubscribed_ts") val unsubscribedTs: Double = 0.0,
+    val host: String = "",
 )
 
 /** 裁决溯源接口返回的当前邮件治理快照。 */

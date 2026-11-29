@@ -17,6 +17,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
+import java.util.Locale
 
 /** 缺值占位符。 */
 const val DetailEmptyValue: String = "—"
@@ -63,6 +64,9 @@ data class DetailUiState(
     val confirmingDelete: Boolean = false,
     /** 受保护邮件的二次确认。 */
     val confirmingProtected: Boolean = false,
+    /** 单击退订的最终确认面板。 */
+    val confirmingUnsubscribe: Boolean = false,
+    val unsubscribing: Boolean = false,
     /** 待用户确认在浏览器中打开的链接。 */
     val pendingLink: String? = null,
     /** 用户确认后真正要在外部浏览器打开的链接，由页面层打开并清空。 */
@@ -107,6 +111,12 @@ sealed interface DetailEvent {
     data object ConfirmProtectedDelete : DetailEvent
 
     data object DismissProtected : DetailEvent
+
+    data object RequestUnsubscribe : DetailEvent
+
+    data object ConfirmUnsubscribe : DetailEvent
+
+    data object DismissUnsubscribe : DetailEvent
 
     /** 放开本封邮件的外部图片（网络加载从这一下开始才允许）。 */
     data object ShowExternalImages : DetailEvent
@@ -229,6 +239,71 @@ fun detailActionErrorText(error: Throwable): String {
         return detail
     }
     return detailErrorText(error)
+}
+
+/**
+ * 退订目标里的主机，只用于展示。
+ *
+ * 服务端（或本机 `:core`）同步时已把目标规范化为 `https://<主机><路径>`（不含端口与账号），
+ * 安全校验只在那一处维护，这里不再重复一份规则；也不做 IDNA / Unicode 解码。
+ */
+fun unsubscribeTargetHost(target: String): String? {
+    if (!target.startsWith("https://")) return null
+    return target.substring(8).takeWhile { it != '/' && it != '?' && it != '#' }.ifEmpty { null }
+}
+
+/** 主机含 `xn--` 标签或任何非 ASCII 字符时提示用户核对（同形字欺骗风险最高的两类）。 */
+fun needsIdnNotice(host: String): Boolean =
+    host.any { it.code > 0x7F } || host.lowercase(Locale.ROOT).split('.').any { it.startsWith("xn--") }
+
+/** 展示用的主机文字：需要时附上「国际化域名，请核对」。 */
+fun unsubscribeHostText(host: String): String =
+    if (needsIdnNotice(host)) "$host（国际化域名，请核对）" else host
+
+/** 退订区是否给出一键退订入口：低风险、one_click、尚未退订且目标可展示。 */
+fun canOneClickUnsubscribe(message: MessageDetail): Boolean =
+    showsUnsubscribeSection(message) && message.unsubscribeKind == "one_click" &&
+        message.unsubscribedTs <= 0.0 && unsubscribeTargetHost(message.unsubscribeTarget) != null
+
+/** 已退订状态条：`✓ 已于 <时间> 提交一键退订（<主机>）`。 */
+fun unsubscribeStatusText(message: MessageDetail, zoneId: String): String {
+    val host = unsubscribeTargetHost(message.unsubscribeTarget)
+    val time = detailTimeText(message.unsubscribedTs, zoneId)
+    return "✓ 已于 $time 提交一键退订" + (host?.let { "（$it）" } ?: "")
+}
+
+/** 二次确认面板正文：真实发件人、目标主机、不可逆与隐私提示。 */
+fun unsubscribeConfirmText(message: MessageDetail, host: String): String {
+    val sender = message.senderAddr.ifBlank { "未知" }
+    val displayName = message.senderName.takeIf { it.isNotBlank() && it != message.senderAddr }
+        ?.let { "（显示名：$it）" } ?: ""
+    return "真实发件人：$sender$displayName\n" +
+        "退订目标：${unsubscribeHostText(host)}\n" +
+        "不可逆：确认后会直接向该主机发送 RFC 8058 一键退订请求，无法撤销。\n" +
+        "隐私：对方服务器会看到发出请求的公网 IP（本机模式为本设备，连接服务器模式为 MailHub 服务器），" +
+        "并能确认该邮箱收到过这封邮件；请求不包含邮件正文。"
+}
+
+/** 自动退订区仅对低风险邮件出现；存量邮件只提供旧版数据提示。 */
+fun showsUnsubscribeSection(message: MessageDetail): Boolean =
+    !message.isRisky && message.category != "可疑" &&
+        (message.unsubscribeKind in setOf("one_click", "https_link", "mailto") ||
+            (message.unsubscribe == 1 && message.unsubscribeKind.isBlank()))
+
+fun unsubscribeActionErrorText(error: Throwable): String = when (error) {
+    is ApiError.Conflict -> when (error.code) {
+        "in_progress" -> "这封邮件的退订请求正在处理中，请勿重复提交。"
+        "confirm_required" -> "请先确认这次不可逆的退订操作。"
+        else -> error.detail ?: "退订请求冲突，请稍后重试。"
+    }
+    is ApiError.TooManyRequests -> "退订操作过于频繁，请 ${error.retryAfterSec.coerceAtLeast(1)} 秒后再试。"
+    is ApiError.Server -> when (error.code) {
+        502 -> "退订服务器暂时失败。请稍后重试，或点「在外部浏览器打开」自行退订。"
+        504 -> "安全直连退订超时；如果当前网络必须经代理，请点「在外部浏览器打开」自行退订。"
+        404 -> detailActionErrorText(error)
+        else -> error.detail ?: "退订失败，请稍后重试。"
+    }
+    else -> detailActionErrorText(error)
 }
 
 /** 按分类推导主责部展示名（与后端 `_ministry_for_category` 一致）。 */

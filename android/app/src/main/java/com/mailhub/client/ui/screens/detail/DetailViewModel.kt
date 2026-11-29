@@ -124,6 +124,9 @@ class DetailViewModel(private val gateway: DetailGateway) : ViewModel() {
             DetailEvent.ConfirmDelete -> delete(overrideProtection = false)
             DetailEvent.ConfirmProtectedDelete -> delete(overrideProtection = true)
             DetailEvent.DismissProtected -> _state.update { it.copy(confirmingProtected = false) }
+            DetailEvent.RequestUnsubscribe -> requestUnsubscribeConfirmation()
+            DetailEvent.ConfirmUnsubscribe -> unsubscribe()
+            DetailEvent.DismissUnsubscribe -> _state.update { it.copy(confirmingUnsubscribe = false) }
             DetailEvent.ShowExternalImages -> _state.update {
                 it.copy(showExternalImages = true, notice = null)
             }
@@ -362,6 +365,48 @@ class DetailViewModel(private val gateway: DetailGateway) : ViewModel() {
                     }
                 },
             )
+        }
+    }
+
+    private fun requestUnsubscribeConfirmation() {
+        val message = _state.value.message ?: return
+        if (!canOneClickUnsubscribe(message)) return
+        _state.update { it.copy(confirmingUnsubscribe = true, notice = null) }
+    }
+
+    private fun unsubscribe() {
+        val current = _state.value
+        val message = current.message ?: return
+        if (!current.confirmingUnsubscribe || current.unsubscribing || !canOneClickUnsubscribe(message)) {
+            _state.update { it.copy(confirmingUnsubscribe = false) }
+            return
+        }
+        val requestId = message.id
+        _state.update { it.copy(confirmingUnsubscribe = false, unsubscribing = true, notice = null) }
+        viewModelScope.launch {
+            val result = gateway.unsubscribe(requestId, confirmed = true)
+            // 外壳复用同一个 ViewModel：直连最长约 15 秒，期间用户可能已切到别的邮件，
+            // 迟到的结果只能写回发起请求的那一封，不能落到当前打开的其他邮件上
+            _state.update { state ->
+                val shown = state.message
+                if (shown == null || shown.id != requestId) return@update state
+                result.fold(
+                    onSuccess = { done ->
+                        state.copy(
+                            unsubscribing = false,
+                            message = shown.copy(unsubscribedTs = done.unsubscribedTs),
+                            notice = if (done.alreadyUnsubscribed) {
+                                "这封邮件已经退订。"
+                            } else {
+                                "已向 ${done.host} 提交退订请求。"
+                            },
+                        )
+                    },
+                    onFailure = { error ->
+                        state.copy(unsubscribing = false, notice = unsubscribeActionErrorText(error))
+                    },
+                )
+            }
         }
     }
 }
